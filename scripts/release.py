@@ -71,7 +71,7 @@ def dmg(work, package, v):
                 icons / f"icon_{size}x{size}{suffix}.png")
     run("iconutil", "-c", "icns", icons, "-o", resources / "TurboRust.icns")
     (contents / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleIdentifier": "com.github.volgy.turbo-rust",
+        "CFBundleIdentifier": "com.volgy.turbo-rust",
         "CFBundleName": "Turbo Rust",
         "CFBundlePackageType": "APPL",
         "CFBundleExecutable": "Launcher",
