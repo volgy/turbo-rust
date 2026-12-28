@@ -10,7 +10,31 @@ The [GitHub workflow](.github/workflows/ci.yml) builds on native macOS ARM64, Wi
 
 A tag must match the IDE version and have its own notes. Each runner executes the extracted binary and checks its version. The macOS runner additionally builds the Terminal launcher and verifies the DMG. Assembly requires all five packages. Only the publish job receives write access to this repository. It uploads to a draft and then publishes. A failed upload can be retried against the draft. Published releases are never overwritten.
 
-The macOS app is ad-hoc sealed for Apple Silicon. Developer ID signing and notarization are pending. No signing credentials are required by this workflow.
+## macOS release signing
+
+Tag pushes run `sign-macos` on a fresh Apple Silicon runner after all native jobs pass. Local packages and manual CI rehearsals use ad hoc signatures and need no Apple credentials. The published v0.1.0 downloads predate this process.
+
+The native job passes the tested app to the signing job as `macos-bundle`. CI signs the CLI (`com.volgy.turbo-rust.cli`) and app (`com.volgy.turbo-rust`) with Hardened Runtime and secure timestamps. It packages both downloads and signs the DMG (`com.volgy.turbo-rust.dmg`). Each signing step uses a temporary keychain. Only the notarization step receives the App Store Connect credentials.
+
+CI submits the DMG to Apple, checks the accepted submission ID and SHA-256 against the submitted image, and staples the ticket. It validates the ticket, checks Gatekeeper, and compares the executable in the mounted image with the CLI in the Homebrew archive. The DMG carries the ticket. The standalone CLI uses the same signed binary and is checked for notarization separately. Any failure blocks publishing and the Homebrew update.
+
+### Configure or rotate credentials
+
+In [GitHub's macos-signing environment](https://github.com/volgy/turbo-rust/settings/environments), allow only **Tag** matching `v*`. Restrict tag creation to trusted maintainers and review the tagged workflow and scripts before pushing. Anyone who can push a matching tag can run code with the environment secrets.
+
+Use the same password-protected Developer ID Application export as Sigmund. In [App Store Connect](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api), open **Users and Access → Integrations → Team Keys** and generate a separate key named **Turbo Rust** with Developer access. Team key permissions apply across the team’s apps. Save the private key securely when downloaded. Keep both credential files outside the checkout.
+
+From an interactive Mac terminal authenticated with `gh`, run `python3 scripts/setup-macos-signing.py`. It checks the tag restriction, prompts for local paths, the export password and the two IDs, validates the files and sends each value over standard input to `gh secret set`. If interrupted, rerun it to refresh all five secrets. Avoid rotating credentials during a release.
+
+| Environment secret | Value |
+|---|---|
+| `BUILD_CERTIFICATE_BASE64` | Base64 of the Developer ID Application `.p12` containing the certificate and private key |
+| `P12_PASSWORD` | Export password |
+| `APP_STORE_CONNECT_KEY_BASE64` | Base64 of the dedicated Turbo Rust team key `.p8` |
+| `APP_STORE_CONNECT_KEY_ID` | Key ID for the new team key |
+| `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID from the team's App Store Connect page |
+
+Check the names with `gh secret list --repo volgy/turbo-rust --env macos-signing`. The first tagged build exercises the real Apple credentials. For a rejection, inspect the submission ID and issues in the job log. Apple may still be processing a timed-out submission. Rerunning the signing job submits a new image. Rerun within two days while the intermediate bundle is available, or rerun all jobs for that tag.
 
 ## Homebrew
 

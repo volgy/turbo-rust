@@ -23,7 +23,7 @@ Use `brew upgrade turbo-rust` to update to a newer release.
 
 The [release downloads](https://github.com/volgy/turbo-rust/releases) include an Apple Silicon DMG and terminal archive, a Windows x64 ZIP and Linux x86-64 and ARM64 archives. Each release includes notes and SHA-256 checksums. See [the release process](RELEASING.md).
 
-- **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use the `turbo-rust` executable from the terminal archive. Developer ID signing and notarization are pending, so Gatekeeper may block the downloaded app.
+- **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use Homebrew or the `turbo-rust` executable from the terminal archive. Version 0.1.0 predates Developer ID signing and notarization, so Gatekeeper may block that download. New tagged releases require [Apple signing and notarization](RELEASING.md#macos-release-signing).
 - **Windows** — Extract the ZIP and run `turbo-rust.exe` in Windows Terminal.
 - **Linux** — Extract the matching archive and run `./turbo-rust`. The binaries are built on Ubuntu 24.04.
 

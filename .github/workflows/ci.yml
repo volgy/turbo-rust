@@ -49,7 +49,7 @@ jobs:
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         run: cargo +stable build --release --locked -p turbo-rust
       - name: Package and test the extracted executable
-        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        if: runner.os != 'macOS' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -59,17 +59,85 @@ jobs:
           args=()
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=("$GITHUB_REF_NAME"); fi
           "$python" scripts/release.py package "${args[@]}" --platform "$PLATFORM"
+      - name: Build the macOS signing input
+        if: runner.os == 'macOS' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python3 scripts/release.py check "$GITHUB_REF_NAME"
+          fi
+          python3 scripts/release.py package --platform macos-arm64 --bundle-only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: macos-bundle
+          path: target/macos-bundle.tar.gz
+          retention-days: 2
+          if-no-files-found: error
+      - name: Rehearse macOS packaging without credentials
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p target/macos
+          tar -xzf target/macos-bundle.tar.gz -C target/macos
+          python3 scripts/release.py package --platform macos-arm64 --from-bundle
+          ./packaging/macos/verify-dmg.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: (runner.os != 'macOS' && github.ref_type == 'tag') || github.event_name == 'workflow_dispatch'
         with:
           name: native-${{ matrix.platform }}
           path: dist/
           retention-days: 7
           if-no-files-found: error
 
-  assemble:
+  sign-macos:
     needs: native
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: macos-15
+    environment: macos-signing
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-bundle
+      - name: Prepare signing inputs
+        run: |
+          python3 scripts/release.py check "$GITHUB_REF_NAME"
+          mkdir -p target/macos
+          tar -xzf macos-bundle.tar.gz -C target/macos
+          curl -fsSL --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o target/DeveloperIDG2CA.cer
+      - name: Sign the CLI and app
+        env: &signing-certificate
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+        run: ./packaging/macos/sign.sh app
+      - name: Package the signed app and CLI
+        run: python3 scripts/release.py package "$GITHUB_REF_NAME" --platform macos-arm64 --from-bundle
+      - name: Sign the disk image
+        env: *signing-certificate
+        run: ./packaging/macos/sign.sh dmg
+      - name: Notarize and staple the disk image
+        env:
+          APP_STORE_CONNECT_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: ./packaging/macos/notarize.sh
+      - name: Check Gatekeeper and compare the distributed executables
+        run: ./packaging/macos/verify-dmg.sh --notarized
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-macos-arm64
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  assemble:
+    needs: [native, sign-macos]
+    if: >-
+      !cancelled() && needs.native.result == 'success' &&
+      (needs.sign-macos.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && needs.sign-macos.result == 'skipped'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 
 OUT = Path("dist")
+MAC_APP = Path("target/macos/Turbo Rust.app")
+MAC_ID = "com.volgy.turbo-rust"
 PLATFORMS = {
     "linux-x86_64": ".tar.gz",
     "linux-arm64": ".tar.gz",
@@ -51,9 +53,8 @@ def smoke(binary, v):
         raise SystemExit(f"Unexpected version in {binary}: {result}")
 
 
-def dmg(work, package, v):
-    volume = work / "volume"
-    app = volume / "Turbo Rust.app"
+def build_app(work, package, v):
+    app = work / MAC_APP.name
     contents = app / "Contents"
     macos = contents / "MacOS"
     macos.mkdir(parents=True)
@@ -71,7 +72,7 @@ def dmg(work, package, v):
                 icons / f"icon_{size}x{size}{suffix}.png")
     run("iconutil", "-c", "icns", icons, "-o", resources / "TurboRust.icns")
     (contents / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleIdentifier": "com.volgy.turbo-rust",
+        "CFBundleIdentifier": MAC_ID,
         "CFBundleName": "Turbo Rust",
         "CFBundlePackageType": "APPL",
         "CFBundleExecutable": "Launcher",
@@ -84,10 +85,27 @@ def dmg(work, package, v):
         "packaging/macos/Launcher.swift", "-o", macos / "Launcher")
     for binary in ("Launcher", "turbo-rust"):
         run("lipo", macos / binary, "-verify_arch", "arm64")
-    # An ad-hoc seal for Apple Silicon, no certificate, keychain or Apple account.
+    # Local builds and the intermediate CI bundle use an ad hoc signature.
     run("codesign", "--force", "--sign", "-", app)
     run("codesign", "--verify", "--deep", "--strict", app)
     smoke(macos / "turbo-rust", v)
+    return app
+
+
+def dmg(work, app, package, v):
+    contents = app / "Contents"
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    if info["CFBundleIdentifier"] != MAC_ID or info["CFBundleShortVersionString"] != v:
+        raise SystemExit("Unexpected macOS bundle identifier or version")
+    run("codesign", "--verify", "--deep", "--strict", app)
+    for name in ("LICENSE", "RELEASE-NOTES.md"):
+        if (contents / "Resources" / name).read_bytes() != (package / name).read_bytes():
+            raise SystemExit(f"Mismatched {name} in app")
+    # The CLI archive and the disk image must carry identical signed code.
+    shutil.copy2(contents / "MacOS/turbo-rust", package / "turbo-rust")
+    volume = work / "volume"
+    volume.mkdir()
+    shutil.copytree(app, volume / app.name)
     (volume / "Applications").symlink_to("/Applications")
     image = OUT / f"{package.name}.dmg"
     run("hdiutil", "create", "-ov", "-volname", "Turbo Rust", "-srcfolder",
@@ -95,22 +113,31 @@ def dmg(work, package, v):
     run("hdiutil", "verify", image)
 
 
-def package(name, tag):
+def package(name, tag, *, bundle_only=False, from_bundle=False):
     v = check(tag)
     os_name = {"darwin": "macos"}.get(platform.system().lower(), platform.system().lower())
     machine = platform.machine().lower()
     arch = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
     if name != f"{os_name}-{arch}":
         raise SystemExit(f"Refusing to label {os_name}-{arch} as {name}")
+    if (bundle_only or from_bundle) and name != "macos-arm64":
+        raise SystemExit("App bundles require macOS ARM64")
     exe = "turbo-rust.exe" if os_name == "windows" else "turbo-rust"
     OUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         work = Path(d)
         folder = work / f"turbo-rust-{v}-{name}"
         folder.mkdir()
-        shutil.copy2(Path("target/release") / exe, folder / exe)
+        if not from_bundle:
+            shutil.copy2(Path("target/release") / exe, folder / exe)
         shutil.copy2("LICENSE", folder)
         shutil.copy2(f"release-notes/{tag}.md", folder / "RELEASE-NOTES.md")
+        if os_name == "macos":
+            app = MAC_APP if from_bundle else build_app(work, folder, v)
+            if bundle_only:
+                shutil.make_archive("target/macos-bundle", "gztar", work, app.name)
+                return
+            dmg(work, app, folder, v)
         fmt = "zip" if os_name == "windows" else "gztar"
         archive = shutil.make_archive(str(OUT / folder.name), fmt, work, folder.name)
         shutil.unpack_archive(archive, work / "test")
@@ -119,8 +146,8 @@ def package(name, tag):
         for file in ("LICENSE", "RELEASE-NOTES.md"):
             if not (extracted / file).is_file():
                 raise SystemExit(f"Missing {file}")
-        if os_name == "macos":
-            dmg(work, folder, v)
+        if (extracted / exe).read_bytes() != (folder / exe).read_bytes():
+            raise SystemExit(f"Executable changed in {archive}")
 
 
 def checksums(tag):
@@ -143,10 +170,13 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["check", "package", "checksums"])
     parser.add_argument("tag", nargs="?")
     parser.add_argument("--platform", choices=PLATFORMS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bundle-only", action="store_true")
+    mode.add_argument("--from-bundle", action="store_true")
     args = parser.parse_args()
     tag = args.tag or f"v{version()}"
     if args.action == "package":
-        package(args.platform, tag)
+        package(args.platform, tag, bundle_only=args.bundle_only, from_bundle=args.from_bundle)
     elif args.action == "check":
         check(tag)
     else:
