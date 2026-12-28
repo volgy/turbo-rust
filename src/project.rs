@@ -105,6 +105,11 @@ impl Project {
         let t = self
             .target()
             .ok_or_else(|| io::Error::other("Choose Project > Target first"))?;
+        let debug = verb == "debug";
+        if debug && t.flag == "--lib" {
+            return Err(io::Error::other("Choose a binary or example to debug"));
+        }
+        let verb = if debug { "build" } else { verb };
         let mut cmd = Command::new("cargo");
         cmd.current_dir(&self.root).args([verb, "-p", &t.package]);
         if verb != "test" {
@@ -118,7 +123,7 @@ impl Project {
                 cmd.arg(&t.name);
             }
         }
-        if self.release {
+        if self.release && !debug {
             cmd.arg("--release");
         }
         Ok(cmd)
@@ -140,15 +145,24 @@ pub struct Report {
     pub issues: Vec<Issue>,
     pub index: usize,
     pub log: String,
+    pub executable: Option<PathBuf>,
 }
 
 pub fn build(mut cmd: Command) -> io::Result<Report> {
     let output = cmd.arg("--message-format=json").output()?;
     let mut issues = Vec::new();
+    let mut executable = None;
     let mut log = String::from_utf8_lossy(&output.stderr).into_owned();
     for msg in Message::parse_stream(&output.stdout[..]) {
-        let Message::CompilerMessage(msg) = msg? else {
-            continue;
+        let msg = match msg? {
+            Message::CompilerArtifact(a) if a.target.is_bin() || a.target.is_example() => {
+                if let Some(path) = a.executable {
+                    executable = Some(path.into_std_path_buf());
+                }
+                continue;
+            }
+            Message::CompilerMessage(msg) => msg,
+            _ => continue,
         };
         let d = msg.message;
         let detail = d.to_string();
@@ -177,6 +191,7 @@ pub fn build(mut cmd: Command) -> io::Result<Report> {
         status: status.into(),
         issues,
         log,
+        executable,
         index: 0,
     })
 }

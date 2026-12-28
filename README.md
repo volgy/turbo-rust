@@ -22,6 +22,23 @@ cargo run -- bgi/examples/scope.rs
 
 **Check, Make, Run, and Test save all modified windows first.** Use trusted projects. For a terminal-only example, launch `cargo run -- examples/hello.rs`. To run the graphics demo directly, use `cargo run -p bgi --example scope`.
 
+## Step through a program
+
+Open the [stepping example](examples/steps.rs) in the IDE.
+
+```sh
+cargo run -- examples/steps.rs
+```
+
+1. Click the left border beside `let first = double(start);` or put the cursor there and press **Ctrl+F8**. A red line marks the breakpoint.
+2. Choose **Debug → Run/Continue** (**Esc D R**). The IDE saves your files and builds the selected Cargo binary or example using the dev profile. The arrow and cyan line show where LLDB stopped.
+3. Press **F7** to enter `double`, **Shift+F8** to return to `main` and **F8** to step over a call. To run to another line, move the cursor there and press **F4**.
+4. Press **Ctrl+F9** to continue, then **Esc D O** to see `Result = 20`. **Ctrl+F2** ends a session early.
+
+With no session active, **F7** or **F8** starts at a conventional `fn main` and **F4** starts at the cursor. A regular **Ctrl+F9** still runs in the terminal without the debugger. Use that for interactive stdin. Debug sessions capture output and keep the source read-only until exit or reset. Breakpoints are saved by file and line number, so check them after editing. LLDB can move a breakpoint to a nearby executable line. **Debug → Output** reports moved and unresolved breakpoints.
+
+The debugger uses [LLDB's Debug Adapter Protocol](https://lldb.llvm.org/use/lldbdap.html). On macOS, Turbo Rust looks for `lldb-dap` via `xcrun`, then on `PATH`. Set `TURBO_RUST_LLDB_DAP` to an absolute executable path to override discovery. macOS may request developer tools authorization. On other platforms the IDE looks on `PATH`. Editing and ordinary Cargo commands work without LLDB.
+
 ## Create a project inside Turbo Rust
 
 1. Choose **File → New project** (**Esc F P**). Select **Console application**, **BGI graphics application**, or **Rust library** with the arrows or mouse.
@@ -49,7 +66,7 @@ Open a second file with **Project → Manifest** (**Esc P M**). Try **Esc W T** 
 
 For keyboard control, use **Esc W S**, move with arrows and resize with Shift+arrows. Enter accepts the layout and Esc cancels. **F5** zooms the active editor over the Messages panel and restores it on the next press.
 
-When you exit or switch projects, Turbo Rust saves the window paths, stacking order, layout, cursor positions, Cargo target and build profile. Reopening the directory restores that desktop. An explicit file argument brings that file forward and uses the usual target selection rules. Files are read from disk and missing files are skipped. Unsaved text and undo history are never stored in the desktop.
+When you exit or switch projects, Turbo Rust saves the window paths, stacking order, layout, cursor positions, breakpoints, Cargo target and build profile. Reopening the directory restores that desktop. An explicit file argument brings that file forward and uses the usual target selection rules. Files are read from disk and missing files are skipped. Unsaved text and undo history are never stored in the desktop.
 
 Desktop files live in `~/.local/state/turbo-rust/` or `$XDG_STATE_HOME/turbo-rust/` if configured. They include absolute paths. Deleting a workspace's JSON file resets its desktop and removes it from recent projects.
 
@@ -102,6 +119,13 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 | Select target | | Esc P T |
 | Check / Make | Alt+F9 / F9 | Esc C C / Esc C M |
 | Run / test package | Ctrl+F9 / menu | Esc R R / Esc R T |
+| Debug / continue | Ctrl+F9 while paused | Esc D R |
+| Toggle breakpoint | Ctrl+F8 | Esc D B |
+| Run to cursor | F4 | Esc D C |
+| Trace into / step over | F7 / F8 | Esc D T / Esc D S |
+| Step out | Shift+F8 | Esc D U |
+| Reset debugger | Ctrl+F2 | Esc D E |
+| Debug output | | Esc D O |
 | Previous / next diagnostic | Alt+F7 / Alt+F8 | Esc S P / Esc S N |
 | Check or Make log | | Esc W M |
 | User screen | Alt+F5 | Esc W U |
@@ -143,9 +167,9 @@ For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Ru
 
 ## Scope
 
-The editor uses simple line-based Rust coloring. There is no debugger, language server or standalone-file compilation. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
+The editor uses simple line-based Rust coloring. The debugger supports source stepping and breakpoints. Watches and stack inspection are still planned. There is no language server or standalone-file compilation. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
 
-Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display.
+Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display. With permission to debug a local child process, run the optional integration test using `cargo test live_lldb_steps -- --ignored`.
 
 ## License
 

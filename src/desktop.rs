@@ -119,6 +119,8 @@ struct Session {
     tiled: bool,
     zoom: bool,
     windows: Vec<Window>,
+    #[serde(default)]
+    breakpoints: crate::debug::Points,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -201,6 +203,7 @@ impl App {
             tiled: self.tiled,
             zoom: self.zoom,
             windows,
+            breakpoints: self.debug.points.clone(),
         };
         fs::create_dir_all(dir)?;
         let mut temp = NamedTempFile::new_in(dir)?;
@@ -244,6 +247,7 @@ impl App {
             self.project.selected = Some(i);
         }
         self.project.release = s.release;
+        self.debug.points = s.breakpoints;
         if windows.is_empty() {
             return;
         }

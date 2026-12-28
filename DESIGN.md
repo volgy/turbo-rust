@@ -8,7 +8,7 @@ The reference here is **Turbo C++ 3.0 for DOS with the Alternate command set**. 
 
 Borland arranged a system menu and File, Edit, Search, Run, Compile, Debug, Project, Options, Window and Help across the top. The bottom row described the current command or offered shortcuts. The middle held numbered windows. The active one had a double border. F10 selected the bar, Alt plus a highlighted letter opened a menu, and a second highlighted letter picked a command. Ellipses indicated a dialog. Mouse users could also click menus and status hints. [Turbo C++ menu overview](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=55) and [Turbo Pascal 7.0 User’s Guide, chapter 3](https://www.bitsavers.org/pdf/borland/turbo_pascal/Turbo_Pascal_Version_7.0_Users_Guide_1992.pdf#page=31)
 
-Turbo Rust keeps the context hints, numbered editors, modal dialogs and menu order. Window numbers stay stable as focus changes. The front editor has a double border. Tile and Cascade adapt to the terminal size, while moving a window by hand fixes its position in character cells. F5 temporarily zooms the editor over Messages. The system glyph activates the menu bar. Mouse commands use the same actions as the keyboard, with clickable regions recorded during each redraw. F4 (run to cursor), F7 (trace into), F8 (step over), Ctrl+F8 (breakpoint) and the Debug menu are reserved for a real debugger. Reassigning them to unrelated tasks would undermine the familiar keyboard layout. [Original debugging keys](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=46)
+Turbo Rust keeps the context hints, numbered editors, modal dialogs and menu order. Window numbers stay stable as focus changes. The front editor has a double border. Tile and Cascade adapt to the terminal size, while moving a window by hand fixes its position in character cells. F5 temporarily zooms the editor over Messages. The system glyph activates the menu bar. Mouse commands use the same actions as the keyboard, with clickable regions recorded during each redraw. The Debug menu retains F4 (run to cursor), F7 (trace into), F8 (step over) and Ctrl+F8 (breakpoint). [Original debugging keys](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=46)
 
 ## Help at the cursor
 
@@ -23,7 +23,7 @@ Turbo C++ could start with a single source file or a project. A lone `.PRJ` in t
 | DOS responsibility | Rust decision |
 |---|---|
 | Binary `.PRJ` held the build inputs, paths, tool options and dependency cache. The Project menu added or removed items. | Cargo owns packages, targets, flags and dependencies. Ask [Cargo metadata](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html) for entry points. Rust module declarations determine which other sources participate. |
-| `.DSK` remembered layout, file positions, histories, watches and breakpoints. | Keep [desktop files](src/desktop.rs) under user state, keyed by workspace path. Restore the selected Cargo target, build profile, editor paths, layout and cursors. Reload text from disk. |
+| `.DSK` remembered layout, file positions, histories, watches and breakpoints. | Keep [desktop files](src/desktop.rs) under user state, keyed by workspace path. Restore the selected Cargo target, build profile, breakpoints, editor paths, layout and cursors. Reload text from disk. |
 | `TCCONFIG.TC` carried global editor settings, key bindings and preferences. | Start with one familiar keyboard layout. Add user settings only where terminal differences warrant them. |
 | Turbo Pascal's primary file let Make and Build operate on the main program while a unit was active. | Pin one package and target until the user changes it. This is especially useful when several executables share a library. |
 
@@ -41,10 +41,18 @@ The Pascal model is the better fit here. Its [primary file](https://www.bitsaver
 
 The prototype uses Ratatui and a text area widget. It calls the installed Cargo executable with arguments, and it never writes a duplicate project description. [Project discovery and diagnostics](src/project.rs) are independent of [screen rendering](src/ui.rs).
 
+## Source debugging
+
+The [debugger](src/debug/mod.rs) launches the binary or example named in Cargo's JSON artifact message. This respects the user's target directory and works when a different module is active. Debug builds use Cargo's dev profile and leave the user's Release setting alone.
+
+The [LLDB adapter](https://lldb.llvm.org/use/lldbdap.html) communicates over [DAP on standard input and output](https://microsoft.github.io/debug-adapter-protocol/overview). A reader thread delivers events to the editor. A stop requests the top stack frame, then opens the corresponding file and highlights its source line. The debugger owns its child process until normal exit, reset or IDE shutdown.
+
+DAP replaces the whole set of breakpoints in a file at a time. Run to Cursor merges a temporary line with the saved set, waits for confirmation, then restores the saved set on the next stop. Only user breakpoints go into desktop state. A normal Run keeps direct terminal input available for console programs.
+
 ## The bundled libraries
 
 Borland offered several useful layers. Turbo Pascal's **Crt** covered console routines, **Graph** offered graphics, and **Turbo Vision** supplied a framework for text-mode applications. Turbo C++ also offered streams and container classes. Edition mattered. The Borland C++ 3.0 manual marks the Turbo Vision linker option as Borland C++ only. [Pascal units](https://bitsavers.org/pdf/borland/turbo_pascal/Turbo_Pascal_Version_6.0_Users_Guide_1990.pdf#page=67), [Turbo C++ features](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=21), [Borland C++ libraries](https://bitsavers.org/pdf/borland/borland_C%2B%2B/Borland_C%2B%2B_Version_3.0_Users_Guide_1991.pdf#page=116)
 
 BGI's appeal was how little you needed to know before drawing. The [original library examples](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_Library_Reference_1990.pdf#page=41) initialize graphics, set drawing state, draw shapes, wait for a key and close. The Rust crate preserves that sequence and familiar spellings. The implementation uses embedded-graphics primitives and a minifb window. No Borland binaries or fonts are needed.
 
-The main adaptations are an owned graphics context, typed colors, `Result` for window errors, and explicit frame presentation. The background setting takes effect on clearing. `bar` uses the fill without drawing an outline. Patterns approximate the old styles. A debugger could eventually put the reserved function keys to use.
+The main adaptations are an owned graphics context, typed colors, `Result` for window errors, and explicit frame presentation. The background setting takes effect on clearing. `bar` uses the fill without drawing an outline. Patterns approximate the old styles.

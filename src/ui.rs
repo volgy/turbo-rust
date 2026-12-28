@@ -44,7 +44,12 @@ Ctrl+Z/Y      Undo, redo        Ctrl+F  Find
 Ctrl+L        Search again      Esc P T  Choose target
 
 Alt+F9        Check             F9      Make
-Ctrl+F9       Run               Esc R T  Test package
+Ctrl+F9       Run / Continue    Esc R T  Test package
+Esc D R       Debug / Continue  Ctrl+F2  Reset
+Ctrl+F8       Breakpoint        F4       Run to cursor
+F7 / F8       Into / Over       Shift+F8 Step out
+Click the left border to toggle a breakpoint.
+Esc D O       Debug output      Esc D E  Reset
 Alt+F7/F8     Previous / next compiler diagnostic
 Esc W M       Full build log    Esc R R  Run
 
@@ -142,7 +147,21 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
     let footer = row(area, area.height - 1);
     let mut status = Line::default();
     let editing = matches!(app.mode, Mode::Edit);
-    if editing {
+    if editing && app.debug.active() {
+        status = buttons(
+            mouse,
+            footer,
+            &[
+                (" F7", " Into ", Hit::Command(Action::StepInto)),
+                (" F8", " Over ", Hit::Command(Action::StepOver)),
+                (" ^F9", " Go ", Hit::Command(Action::DebugRun)),
+                (" ^F2", " Reset ", Hit::Command(Action::Reset)),
+                (" F4", " To cursor ", Hit::Command(Action::RunTo)),
+                (" ^F8", " Break ", Hit::Command(Action::Breakpoint)),
+                (" Esc", " Menu", Hit::Key(KeyCode::Esc)),
+            ],
+        );
+    } else if editing {
         status = buttons(
             mouse,
             footer,
@@ -163,12 +182,21 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
     if !app.zoom {
         let messages = Rect::new(0, editor.bottom(), area.width, mh);
         if editing {
-            mouse.register(messages, Hit::Command(Action::Log));
-            if !app.report.issues.is_empty() {
+            mouse.register(
+                messages,
+                Hit::Command(if app.debug.active() {
+                    Action::DebugLog
+                } else {
+                    Action::Log
+                }),
+            );
+            if !app.debug.active() && !app.report.issues.is_empty() {
                 mouse.register(row(messages, messages.y + 2), Hit::Diagnostic);
             }
         }
-        let profile = if app.project.release {
+        let profile = if app.debug.active() {
+            "debug"
+        } else if app.project.release {
             "release"
         } else {
             "dev"
@@ -182,7 +210,24 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
             format!(" {}  ", report.status).fg(WHITE),
             format!(" {label}  [{profile}]").fg(GOLD),
         ])];
-        if let Some(issue) = report.issues.get(report.index) {
+        if app.debug.active() {
+            let detail = if let Some(at) = &app.debug.location {
+                let path = at.path.strip_prefix(&app.project.root).unwrap_or(&at.path);
+                format!(" {}:{}", path.display(), at.line)
+            } else if app.debug.paused() {
+                " Source unavailable".into()
+            } else {
+                " Ctrl+F2  Reset    Esc D O  Output".into()
+            };
+            lines.push(Line::from(detail).fg(GOLD));
+            let output = app
+                .debug
+                .output
+                .lines()
+                .next_back()
+                .unwrap_or("Read-only while debugging. Click here for output.");
+            lines.push(Line::from(format!(" {output}")));
+        } else if let Some(issue) = report.issues.get(report.index) {
             lines.push(
                 Line::from(format!(
                     " {}/{}  {}",
@@ -225,7 +270,11 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         f.render_widget(
             Paragraph::new(lines).style(colors(CYAN, BLUE)).block(
                 Block::bordered()
-                    .title(" Messages ")
+                    .title(if app.debug.active() {
+                        " Debug "
+                    } else {
+                        " Messages "
+                    })
                     .title_alignment(Alignment::Center),
             ),
             messages,
@@ -721,6 +770,37 @@ fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) 
         f.render_widget(&w.text, inner);
         if path.extension().is_some_and(|s| s == "rs") {
             highlight(f, inner);
+            let points = app.debug.points.get(&w.path);
+            let pc = app.debug.location.as_ref().filter(|p| p.path == w.path);
+            let top = w.text.scroll_offset().0 as usize;
+            for y in inner.y..inner.bottom() {
+                let line = top + (y - inner.y) as usize + 1;
+                if line > w.text.lines().len() {
+                    break;
+                }
+                if editing {
+                    mouse.register(Rect::new(r.x, y, 1, 1), Hit::Breakpoint(i, line));
+                }
+                let stop = pc.is_some_and(|p| p.line == line);
+                let marked = points.is_some_and(|set| set.contains(&line));
+                if marked || stop {
+                    let buf = f.buffer_mut();
+                    buf[(r.x, y)]
+                        .set_symbol(if stop { "▶" } else { "●" })
+                        .set_fg(if marked { GOLD } else { BLACK })
+                        .set_bg(if marked { RED } else { CYAN });
+                    for x in inner.x..inner.right() {
+                        let cell = &mut buf[(x, y)];
+                        if cell.bg == BLUE {
+                            cell.set_bg(if stop { CYAN } else { RED }).set_fg(if stop {
+                                BLACK
+                            } else {
+                                WHITE
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
 }

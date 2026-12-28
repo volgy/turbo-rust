@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 mod create;
+mod debug;
 mod desktop;
 mod editor;
 mod help;
@@ -70,6 +71,7 @@ struct App {
     mode: Mode,
     clipboard: String,
     report: Report,
+    debug: debug::Debugger,
     zoom: bool,
     tiled: bool,
     area: Rect,
@@ -108,6 +110,7 @@ impl App {
             mode: Mode::Edit,
             clipboard: String::new(),
             report: Report::default(),
+            debug: debug::Debugger::default(),
             zoom: false,
             tiled: false,
             area: Rect::new(0, 1, 80, 18),
@@ -241,8 +244,30 @@ impl App {
 
     fn action(&mut self, action: Action) -> io::Result<()> {
         self.mode = Mode::Edit;
+        if self.debug.active() {
+            match action {
+                Run => return self.debug_action(DebugRun),
+                Make | Check | Test | Release | Targets | NewProject | OpenProject
+                | RecentProjects | New | Cut | Paste | Undo | Redo | UserScreen => {
+                    return Err(io::Error::other(
+                        "Reset the debugger first (Ctrl+F2 or Esc D E)",
+                    ));
+                }
+                _ => {}
+            }
+        }
         let current = self.windows.get_mut(self.active);
         match action {
+            Breakpoint => {
+                if let Some(w) = current {
+                    let line = w.text.cursor().0 + 1;
+                    self.toggle_breakpoint(self.active, line)?;
+                }
+            }
+            DebugLog => self.mode = Mode::Info("Debug output".into(), self.debug.output.clone(), 0),
+            DebugRun | StepInto | StepOver | StepOut | RunTo | Reset => {
+                return self.debug_action(action);
+            }
             Help => self.mode = Mode::Help(help::Help::open(current.as_deref())),
             HelpIndex => self.mode = Mode::Help(help::Help::open(None)),
             Keys => self.mode = Mode::Info("Turbo Rust  •  Keys".into(), ui::HELP.into(), 0),
@@ -445,6 +470,15 @@ impl App {
                 } else if let Some(w) = self.windows.get_mut(self.active) {
                     if key.code == Char('a') && key.modifiers == KeyModifiers::CONTROL {
                         w.text.select_all();
+                    } else if self.debug.active()
+                        && !matches!(
+                            key.code,
+                            Up | Down | Left | Right | Home | End | PageUp | PageDown
+                        )
+                    {
+                        return Err(io::Error::other(
+                            "Read-only while debugging. Ctrl+F2 or Esc D E to edit.",
+                        ));
                     } else if key.code == Enter && !w.text.is_selecting() {
                         w.newline();
                     } else {
@@ -632,7 +666,7 @@ impl App {
 
     fn paste(&mut self, s: String) {
         match &mut self.mode {
-            Mode::Edit => {
+            Mode::Edit if !self.debug.active() => {
                 if let Some(w) = self.windows.get_mut(self.active) {
                     w.dirty |= w.text.insert_str(s);
                 }
@@ -695,6 +729,17 @@ fn run_console(terminal: &mut DefaultTerminal, command: Option<Command>) -> io::
 fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
     let mut mouse = mouse::Mouse::default();
     while !app.quit {
+        if app.debug.live() {
+            let active = app.active;
+            if let Err(e) = app.poll_debugger() {
+                app.debug.reset();
+                app.report.status = "Debugger stopped".into();
+                app.mode = Mode::Info("Debugger error".into(), e.to_string(), 0);
+            }
+            if active != app.active {
+                mouse.cancel_drag();
+            }
+        }
         terminal.draw(|f| ui::draw(f, &mut app, &mut mouse))?;
         if app.console.is_some() || matches!(app.mode, Mode::Screen) {
             app.mode = Mode::Edit;
@@ -710,8 +755,12 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
                 .join()
                 .unwrap_or_else(|_| Err(io::Error::other("Build worker stopped")));
             app.report.status = "Cargo failed".into();
+            if report.is_err() {
+                app.debug.reset();
+            }
             report.and_then(|report| {
                 app.report = report;
+                app.start_debugger()?;
                 if app.report.status == "Failed" && matches!(app.mode, Mode::Edit) {
                     if app.report.issues.is_empty() {
                         app.action(Log)?;
@@ -724,7 +773,8 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
         } else {
             let event = loop {
                 if app.job.as_ref().is_some_and(|j| j.is_finished())
-                    || (app.job.is_some() && !event::poll(Duration::from_millis(100))?)
+                    || ((app.job.is_some() || app.debug.live())
+                        && !event::poll(Duration::from_millis(50))?)
                 {
                     break None;
                 }

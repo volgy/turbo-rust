@@ -19,6 +19,7 @@ pub enum Hit {
     Item(usize),
     Choice(usize),
     Editor(usize),
+    Breakpoint(usize, usize),
     Template(usize),
     HelpLink(usize),
     Frame(usize, bool),
@@ -156,6 +157,10 @@ impl Mouse {
                     Some(Hit::Command(Action::OpenMenu(_))) => {}
                     Some(Hit::Command(a)) => app.action(a)?,
                     Some(Hit::Key(k)) => app.key(key(k))?,
+                    Some(Hit::Breakpoint(i, line)) => {
+                        app.focus(i);
+                        app.toggle_breakpoint(i, line)?;
+                    }
                     Some(Hit::HelpLink(i)) => {
                         if let Mode::Help(viewer) = &mut app.mode {
                             viewer.follow(i);
@@ -338,5 +343,26 @@ mod tests {
         assert!(matches!(app.mode, Mode::Edit));
         assert_eq!(app.windows[0].text.cursor(), (0, 0));
         assert!(!app.windows[0].dirty);
+    }
+
+    #[test]
+    fn breakpoint_margin_tracks_scrolling_and_is_saved_with_the_desktop() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let tmp = tempfile::tempdir().unwrap();
+        let mut app = App::new(root).unwrap();
+        let mut mouse = Mouse::default();
+        app.state_dir = Some(tmp.path().to_owned());
+        send(&mut app, &mut mouse, ScrollDown, 5, 5);
+        for kind in [Down(Left), Up(Left)] {
+            send(&mut app, &mut mouse, kind, 0, 4);
+        }
+        let source = app.windows[0].path.clone();
+        assert!(app.debug.points[&source].contains(&4));
+        assert!(!app.windows[0].dirty);
+        app.save_desktop().unwrap();
+        let mut reopened = App::new(root).unwrap();
+        reopened.state_dir = app.state_dir;
+        reopened.restore_desktop(None);
+        assert_eq!(reopened.debug.points, app.debug.points);
     }
 }
