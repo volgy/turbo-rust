@@ -1,0 +1,116 @@
+name: Update Homebrew formula
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: turbo-rust-homebrew
+
+jobs:
+  prepare:
+    if: github.repository == 'volgy/turbo-rust' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.pin.outputs.version }}
+      base: ${{ steps.pin.outputs.base }}
+      checksum: ${{ steps.pin.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: volgy/homebrew-tap
+          ref: main
+          path: tap
+          persist-credentials: false
+      - name: Pin the latest stable archives
+        id: pin
+        working-directory: tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 ../scripts/homebrew.py)
+          git diff --check
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(sha256sum Formula/turbo-rust.rb | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-rust-formula
+          path: tap/Formula/turbo-rust.rb
+          if-no-files-found: error
+          retention-days: 2
+
+  install:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c
+        with:
+          stable: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turbo-rust-formula
+          path: candidate
+      - name: Install and test the candidate
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          CHECKSUM: ${{ needs.prepare.outputs.checksum }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          brew tap volgy/tap
+          formula="$(brew --repository volgy/tap)/Formula/turbo-rust.rb"
+          cp candidate/turbo-rust.rb "$formula"
+          echo "$CHECKSUM  $formula" | shasum -a 256 -c -
+          brew install --formula volgy/tap/turbo-rust
+          turbo-rust --version | grep -Fx "turbo-rust $VERSION"
+          brew test volgy/tap/turbo-rust
+
+  update:
+    needs: [prepare, install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: homebrew
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: volgy/homebrew-tap
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turbo-rust-formula
+          path: Formula
+      - name: Publish the tested formula
+        env:
+          BASE: ${{ needs.prepare.outputs.base }}
+          CHECKSUM: ${{ needs.prepare.outputs.checksum }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          echo "$CHECKSUM  Formula/turbo-rust.rb" | sha256sum -c -
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --quiet -- Formula/turbo-rust.rb; then
+            git commit -m "Update Turbo Rust to $VERSION" -- Formula/turbo-rust.rb
+          fi
+          # Preserve other packages that shipped while we were testing.
+          git fetch origin main
+          if ! git diff --quiet "$BASE" FETCH_HEAD -- Formula/turbo-rust.rb; then
+            echo "::error::Turbo Rust's formula changed during testing. Rerun to test the new revision."
+            exit 1
+          fi
+          git rebase --onto FETCH_HEAD "$BASE"
+          git push origin HEAD:main

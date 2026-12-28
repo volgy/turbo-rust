@@ -122,3 +122,8 @@ jobs:
           fi
           gh release upload "$tag" dist/* --clobber
           gh release edit "$tag" --notes-file "$notes" --draft=false
+
+  homebrew:
+    needs: publish
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    uses: ./.github/workflows/homebrew.yml

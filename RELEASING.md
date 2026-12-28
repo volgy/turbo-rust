@@ -8,16 +8,14 @@ The [GitHub workflow](.github/workflows/ci.yml) builds on native macOS ARM64, Wi
 4. After the checks pass, tag that exact commit with an annotated `vX.Y.Z` tag and push the tag. Do not move a published tag.
 5. Review the GitHub release and verify the published downloads with `shasum -a 256 -c SHA256SUMS` from the download directory.
 
-A tag must match the IDE version and have its own notes. Each runner executes the extracted binary and checks its version. The macOS runner additionally builds the Terminal launcher and verifies the DMG. Assembly requires all five packages. Only the final tag job receives write access. It uploads to a draft and then publishes. A failed upload can be retried against the draft. Published releases are never overwritten.
+A tag must match the IDE version and have its own notes. Each runner executes the extracted binary and checks its version. The macOS runner additionally builds the Terminal launcher and verifies the DMG. Assembly requires all five packages. Only the publish job receives write access to this repository. It uploads to a draft and then publishes. A failed upload can be retried against the draft. Published releases are never overwritten.
 
 The macOS app is ad-hoc sealed for Apple Silicon. Developer ID signing and notarization are pending. No signing credentials are required by this workflow.
 
 ## Homebrew
 
-The [tap workflow](https://github.com/volgy/homebrew-tap/actions/workflows/turbo-rust.yml) checks for a newer stable release daily. It verifies archive checksums against GitHub asset digests, then installs and tests the proposed formula on Apple Silicon and both Linux architectures. Only a successful run can commit the tested formula to the tap. Each repository uses its own GitHub token.
+After publishing a stable release, CI calls the [Homebrew workflow](.github/workflows/homebrew.yml). It checks the latest stable archives against both GitHub's asset digests and `SHA256SUMS`. The same candidate formula must pass installation and `brew test` on Apple Silicon and both Linux architectures before the workflow pushes `Formula/turbo-rust.rb` to [volgy/homebrew-tap](https://github.com/volgy/homebrew-tap). Release rehearsals skip this step.
 
-To start the check immediately after publishing, run
+To retry independently, run `gh workflow run homebrew.yml --ref main`. A failed Homebrew update leaves the GitHub release available. The workflow refuses downgrades, changed checksums for the same version and concurrent edits to the formula. Changes to other packages are preserved.
 
-```sh
-gh workflow run turbo-rust.yml --repo volgy/homebrew-tap --ref main
-```
+The `homebrew` environment allows branch `main` and tags matching `v*`. Its `TAP_DEPLOY_KEY` secret holds the private half of a dedicated write-enabled deploy key on `volgy/homebrew-tap`. Only the final update job uses the key. It can write to the entire tap, so keep it separate from Apple signing credentials and review workflow changes before merging or tagging.
