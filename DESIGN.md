@@ -10,6 +10,12 @@ Borland arranged a system menu and File, Edit, Search, Run, Compile, Debug, Proj
 
 Turbo Rust keeps the context hints, numbered editors, modal dialogs and menu order. Window numbers stay stable as focus changes. The front editor has a double border. Tile and Cascade adapt to the terminal size, while moving a window by hand fixes its position in character cells. F5 temporarily zooms the editor over Messages. The system glyph activates the menu bar. Mouse commands use the same actions as the keyboard, with clickable regions recorded during each redraw. F4 (run to cursor), F7 (trace into), F8 (step over), Ctrl+F8 (breakpoint) and the Debug menu are reserved for a real debugger. Reassigning them to unrelated tasks would undermine the familiar keyboard layout. [Original debugging keys](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=46)
 
+## Help at the cursor
+
+[Turbo Pascal 7, chapter 4](https://www.bitsavers.org/pdf/borland/turbo_pascal/Turbo_Pascal_Version_7.0_Users_Guide_1992.pdf#page=46) describes Ctrl+F1 topic lookup, Shift+F1 for the index, Tab and Enter for cross-references, and Alt+F1 to return. [Borland C++ 3.0](https://www.bitsavers.org/pdf/borland/borland_C%2B%2B_Version_3.0_Users_Guide_1991.pdf#page=133) also offered incremental index search.
+
+Turbo Rust makes topic lookup available on plain F1 and provides Left for going back. A [built-in index](src/help/mod.rs) maps spellings to short explanations, code examples and related topics. It recognizes macro names including the exclamation mark and the `?` operator. It works with an unsaved buffer, without a compiler, a network connection or a separate documentation installation. Resolving a method against the type of its receiver would require deeper language support.
+
 ## Files, directories and Make
 
 Turbo C++ could start with a single source file or a project. A lone `.PRJ` in the current directory could be picked up automatically. Opening a project changed the DOS working directory, which made relative paths portable but fragile if you changed directories again. File browsing, project membership and the layout of editor windows were distinct concerns. [Startup options](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=39) and [configuration and project files, pp. 33–35](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=52)
@@ -41,4 +47,4 @@ Borland offered several useful layers. Turbo Pascal's **Crt** covered console ro
 
 BGI's appeal was how little you needed to know before drawing. The [original library examples](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_Library_Reference_1990.pdf#page=41) initialize graphics, set drawing state, draw shapes, wait for a key and close. The Rust crate preserves that sequence and familiar spellings. The implementation uses embedded-graphics primitives and a minifb window. No Borland binaries or fonts are needed.
 
-The main adaptations are an owned graphics context, typed colors, `Result` for window errors, and explicit frame presentation. The background setting takes effect on clearing. `bar` uses the fill without drawing an outline. Patterns approximate the old styles. The most useful future additions would be context help for the word under the cursor and a debugger that earns the reserved keys.
+The main adaptations are an owned graphics context, typed colors, `Result` for window errors, and explicit frame presentation. The background setting takes effect on clearing. `bar` uses the fill without drawing an outline. Patterns approximate the old styles. A debugger could eventually put the reserved function keys to use.

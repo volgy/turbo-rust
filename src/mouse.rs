@@ -17,6 +17,7 @@ pub enum Hit {
     Choice(usize),
     Editor(usize),
     Template(usize),
+    HelpLink(usize),
     Frame(usize, bool),
     Diagnostic,
     Panel,
@@ -67,6 +68,7 @@ impl Mouse {
                         Mode::Browse(..)
                         | Mode::Recent(..)
                         | Mode::Choose(_)
+                        | Mode::Help(_)
                         | Mode::Info(..)
                         | Mode::Menu(..)
                         | Mode::Create(_),
@@ -151,6 +153,11 @@ impl Mouse {
                     Some(Hit::Command(Action::OpenMenu(_))) => {}
                     Some(Hit::Command(a)) => app.action(a)?,
                     Some(Hit::Key(k)) => app.key(key(k))?,
+                    Some(Hit::HelpLink(i)) => {
+                        if let Mode::Help(viewer) = &mut app.mode {
+                            viewer.follow(i);
+                        }
+                    }
                     Some(Hit::Template(i)) => {
                         if let Mode::Create(setup) = &mut app.mode {
                             setup.template = i;
@@ -305,5 +312,28 @@ mod tests {
                 .regions
                 .contains(&(Rect::new(1, 2, 38, 8), Hit::Editor(0)))
         );
+    }
+
+    #[test]
+    fn click_help_index_follow_link_and_return_without_editing() {
+        use crate::help::Page;
+        let mut app = App::new(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut mouse = Mouse::default();
+        app.action(Action::HelpIndex).unwrap();
+        app.paste("circle".into());
+        for (x, y) in [(16, 6), (10, 17)] {
+            for kind in [Down(Left), Up(Left)] {
+                send(&mut app, &mut mouse, kind, x, y);
+            }
+        }
+        assert!(
+            matches!(&app.mode, Mode::Help(h) if matches!(h.page, Page::Topic{entry,..} if entry.name == "setcolor"))
+        );
+        for kind in [Down(Left), Up(Left)] {
+            send(&mut app, &mut mouse, kind, 9, 5);
+        }
+        assert!(matches!(app.mode, Mode::Edit));
+        assert_eq!(app.windows[0].text.cursor(), (0, 0));
+        assert!(!app.windows[0].dirty);
     }
 }

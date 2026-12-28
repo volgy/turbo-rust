@@ -24,7 +24,9 @@ const WHITE: Color = Color::White;
 pub const HELP: &str = "F10 or Esc    Menu bar. Use arrows and Enter, or type
               the red letters. Esc cancels a dialog.
 Esc then key  Same as Alt+key in the editor
-Esc H I       Inspect what your terminal sends
+F1            Topic at cursor   Shift+F1 Index
+Esc H T/X     Topic / Index     Esc H I  Inspect key
+In help       Tab then Enter    Left  Back   Esc  Close
 Esc F P       New project       Esc P O  Open project
 Esc P R       Recent projects   Esc P M  Manifest
 Esc W T/A     Tile / Cascade    Esc W S  Size/Move
@@ -232,8 +234,9 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         mouse.clear();
         mouse.register(footer, Hit::Panel);
     }
-    match &app.mode {
+    match &mut app.mode {
         Mode::Edit | Mode::Screen => {}
+        Mode::Help(viewer) => status = draw_help(f, mouse, footer, viewer),
         Mode::Position(..) => {
             status = buttons(
                 mouse,
@@ -492,6 +495,125 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         Paragraph::new(status).style(bar()),
         row(area, area.height - 1),
     );
+}
+
+fn draw_help(
+    f: &mut Frame,
+    mouse: &mut Mouse,
+    footer: Rect,
+    viewer: &mut crate::help::Help,
+) -> Line<'static> {
+    use crate::help::Page;
+    use KeyCode::*;
+    match &mut viewer.page {
+        Page::Index(search) => {
+            let r = panel(f, mouse, centered(f.area(), 68, 18), "Help index");
+            let query = Line::from(vec![
+                " Find  ".fg(CYAN),
+                search.query.as_str().into(),
+                " ".bg(WHITE),
+            ]);
+            let offset = query.width().saturating_sub(r.width as usize);
+            f.render_widget(
+                Paragraph::new(query)
+                    .style(colors(GOLD, BLUE))
+                    .scroll((0, offset as u16)),
+                row(r, r.y),
+            );
+            let hint = match &search.missing {
+                Some(word) => format!(" No entry for {word}"),
+                None if search.results.is_empty() => " No matches. Backspace to edit.".into(),
+                None if search.results.len() == 1 => " 1 entry  •  Enter to open".into(),
+                None => format!(" {} entries  •  Type to filter", search.results.len()),
+            };
+            f.render_widget(Paragraph::new(hint).style(bar()), row(r, r.y + 1));
+            let height = r.height as usize - 2;
+            let start = search
+                .selected
+                .saturating_sub(height / 2)
+                .min(search.results.len().saturating_sub(height));
+            for (y, entry) in search.results.iter().skip(start).take(height).enumerate() {
+                let i = start + y;
+                let rect = row(r, r.y + 2 + y as u16);
+                let selected = i == search.selected;
+                let style = if selected { colors(WHITE, BLUE) } else { bar() };
+                let section = if selected { CYAN } else { BLUE };
+                let mut line = Line::from(vec![
+                    format!(" {:<6}", entry.section).fg(section),
+                    format!("{:<18}", entry.name).into(),
+                ]);
+                if r.width >= 48 {
+                    let room = r.width as usize - line.width();
+                    let mut preview = entry.topic.summary.chars().take(room).collect::<String>();
+                    if preview.len() < entry.topic.summary.len() {
+                        preview.pop();
+                        preview.push('…');
+                    }
+                    line.push_span(preview);
+                }
+                mouse.register(rect, Hit::HelpLink(i));
+                f.render_widget(Paragraph::new(line).style(style), rect);
+            }
+            buttons(
+                mouse,
+                footer,
+                &[
+                    (" Enter", " Open  ", Hit::Key(Enter)),
+                    (" ←", " Back  ", Hit::Key(Left)),
+                    (" Esc", " Close  ", Hit::Key(Esc)),
+                    (" ↑", " Up  ", Hit::Key(Up)),
+                    (" ↓", " Down", Hit::Key(Down)),
+                ],
+            )
+        }
+        Page::Topic {
+            entry,
+            link,
+            scroll,
+            max_scroll,
+        } => {
+            let title = format!("{}  •  {}", entry.section, entry.name);
+            let r = panel(f, mouse, centered(f.area(), 68, 14), &title);
+            let body = Rect::new(r.x, r.y, r.width, r.height - 2);
+            let mut lines = vec![Line::from(entry.topic.summary).fg(WHITE), Line::default()];
+            lines.extend(entry.topic.example.lines().map(|s| Line::from(s).fg(GOLD)));
+            let text = Paragraph::new(lines)
+                .style(colors(WHITE, BLUE))
+                .wrap(Wrap { trim: false });
+            *max_scroll = text
+                .line_count(body.width)
+                .saturating_sub(body.height as usize) as u16;
+            *scroll = (*scroll).min(*max_scroll);
+            f.render_widget(text.scroll((*scroll, 0)), body);
+            let hint = if *max_scroll > 0 {
+                "See also          ↑ ↓ Scroll"
+            } else {
+                "See also"
+            };
+            f.render_widget(Paragraph::new(hint).style(bar()), row(r, r.bottom() - 2));
+            let mut x = r.x;
+            for (i, name) in entry.topic.links.iter().enumerate() {
+                let rect = Rect::new(x, r.bottom() - 1, name.len() as u16 + 2, 1);
+                mouse.register(rect, Hit::HelpLink(i));
+                let style = if i == *link {
+                    colors(WHITE, BLUE)
+                } else {
+                    colors(BLUE, SILVER).underlined()
+                };
+                f.render_widget(Paragraph::new(format!(" {name} ")).style(style), rect);
+                x = rect.right();
+            }
+            let controls = [
+                (" F1", " Index  ", Hit::Key(F(1))),
+                (" ←", " Back  ", Hit::Key(Left)),
+                (" Esc", " Close  ", Hit::Key(Esc)),
+                (" Tab", " Next link  ", Hit::Key(Tab)),
+                (" Enter", " Follow", Hit::Key(Enter)),
+            ];
+            let count = if footer.width < 60 { 3 } else { 5 };
+            buttons(mouse, footer, &controls[..count])
+        }
+    }
 }
 
 fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) {

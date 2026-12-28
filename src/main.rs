@@ -1,6 +1,7 @@
 mod create;
 mod desktop;
 mod editor;
+mod help;
 mod menu;
 mod mouse;
 mod project;
@@ -54,6 +55,7 @@ enum Mode {
     Prompt(Action, String),
     Confirm(Action),
     Info(String, String, u16),
+    Help(help::Help),
     Inspect(Option<KeyEvent>),
     Screen,
 }
@@ -238,7 +240,9 @@ impl App {
         self.mode = Mode::Edit;
         let current = self.windows.get_mut(self.active);
         match action {
-            Help => self.mode = Mode::Info("Turbo Rust  •  Keys".into(), ui::HELP.into(), 0),
+            Help => self.mode = Mode::Help(help::Help::open(current.as_deref())),
+            HelpIndex => self.mode = Mode::Help(help::Help::open(None)),
+            Keys => self.mode = Mode::Info("Turbo Rust  •  Keys".into(), ui::HELP.into(), 0),
             InspectKey => self.mode = Mode::Inspect(None),
             OpenMenu(i) => self.mode = Mode::Menu(i, Some(0)),
             Window(i) => {
@@ -433,6 +437,11 @@ impl App {
                 }
             }
             Mode::Screen => {}
+            Mode::Help(mut viewer) => {
+                if viewer.key(key) {
+                    self.mode = Mode::Help(viewer);
+                }
+            }
             Mode::Inspect(_) => {
                 if key.code != Esc {
                     self.mode = Mode::Inspect(Some(key));
@@ -611,6 +620,7 @@ impl App {
                     w.dirty |= w.text.insert_str(s);
                 }
             }
+            Mode::Help(viewer) => viewer.paste(&s),
             Mode::Create(setup) => setup.name.push_str(s.lines().next().unwrap_or("")),
             Mode::Prompt(_, line) => line.push_str(s.lines().next().unwrap_or("")),
             _ => {}

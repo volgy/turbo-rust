@@ -63,6 +63,17 @@ Click a menu title and then a command, or drag from the title to the command and
 
 Turbo Rust releases mouse capture when running your program and on exit. In iTerm2, [hold Option while dragging](https://iterm2.com/help/) to select terminal text for the system clipboard.
 
+## Look up a word
+
+In the oscilloscope example, put the cursor on `lineto` and press **F1** or **Esc H T**. The help window shows how the pen moves. Follow the `line` link to see how that call differs. Press **Left** to go back or **Esc** to resume editing.
+
+- **F1** and **Ctrl+F1** look up the word at the cursor. You can also click **F1 Help** on the bottom row.
+- **Shift+F1** or **Esc H X** opens the searchable index. Inside a topic, **F1** or **/** opens it too. Type part of a name, then use arrows and Enter or click a result.
+- Click a related topic or use **Tab** and **Enter**. **Left** or **Alt+F1** returns to the previous page. Scroll with the wheel, arrows or Page Up and Page Down.
+- **Esc H K** opens the keyboard reference. **Esc H I** still opens the key inspector.
+
+The reference is bundled with the IDE and works offline. It covers common Rust syntax, types and macros, plus the BGI API. Lookup uses spelling alone, so a method such as `map` can have a different meaning on your type. Unknown names open the index.
+
 ## Keyboard
 
 Press **F10** or **Esc** to activate the menu bar. Use arrows and Enter or type the red letters. **Alt** plus the menu letter opens it directly. **Esc** dismisses a menu or dialog. In the editor, tap **Esc** and then the key to substitute for **Alt**. Wait for the menu bar to highlight before pressing a function key. For example, **Esc X** exits, **Esc 2** selects window 2, and **Esc F9** checks the current target. The menu sequences below work even without function keys.
@@ -77,7 +88,9 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 
 | Action | Shortcut | Menu sequence |
 |---|---|---|
-| Keyboard help | F1 | Esc H K |
+| Topic at cursor | F1 or Ctrl+F1 | Esc H T |
+| Help index | Shift+F1 | Esc H X |
+| Keyboard help | | Esc H K |
 | Save / open | F2 / F3 or Ctrl+S / Ctrl+O | Esc F S / Esc F O |
 | New project / open project | | Esc F P / Esc P O |
 | Recent projects / manifest | | Esc P R / Esc P M |

@@ -34,6 +34,8 @@ pub enum Action {
     Close,
     Log,
     Help,
+    HelpIndex,
+    Keys,
     InspectKey,
     OpenMenu(usize),
     Window(usize),
@@ -179,7 +181,19 @@ pub const MENUS: &[(&str, &[Item])] = &[
     (
         "Help",
         &[
-            (Help, "Keys...", "F1", "Show Turbo Rust keyboard help"),
+            (
+                Help,
+                "Topic lookup",
+                "F1",
+                "Look up the word under the cursor (also Ctrl+F1)",
+            ),
+            (
+                HelpIndex,
+                "Inde&x...",
+                "Shift+F1",
+                "Search the Rust and BGI reference",
+            ),
+            (Keys, "Keys...", "", "Show Turbo Rust keyboard help"),
             (
                 InspectKey,
                 "Inspect key...",
@@ -224,7 +238,8 @@ pub fn shortcut(key: KeyEvent, prefix: bool) -> Option<Action> {
 
 fn binding(code: KeyCode, modifiers: Mod) -> Option<Action> {
     Some(match (code, modifiers) {
-        (F(1), Mod::NONE) => Help,
+        (F(1), Mod::NONE | Mod::CONTROL) => Help,
+        (F(1), Mod::SHIFT) => HelpIndex,
         (F(2), Mod::NONE) | (Char('s'), Mod::CONTROL) => Save,
         (F(3), Mod::ALT) => Close,
         (F(3), Mod::NONE) | (Char('o'), Mod::CONTROL) => Open,
