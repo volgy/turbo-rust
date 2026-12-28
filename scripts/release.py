@@ -74,6 +74,7 @@ def build_app(work, package, v):
     (contents / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleIdentifier": MAC_ID,
         "CFBundleName": "Turbo Rust",
+        "CFBundleDisplayName": "Turbo Rust",
         "CFBundlePackageType": "APPL",
         "CFBundleExecutable": "Launcher",
         "CFBundleIconFile": "TurboRust.icns",
@@ -81,8 +82,12 @@ def build_app(work, package, v):
         "CFBundleVersion": v,
         "LSMinimumSystemVersion": "13.0",
     }))
-    run("xcrun", "swiftc", "-target", "arm64-apple-macos13.0", "-O",
-        "packaging/macos/Launcher.swift", "-o", macos / "Launcher")
+    package_dir = Path("packaging/macos")
+    run("swift", "build", "--package-path", package_dir, "-c", "release",
+        "--product", "Launcher", "--force-resolved-versions")
+    build = package_dir / ".build"
+    shutil.copy2(build / "release/Launcher", macos / "Launcher")
+    shutil.copy2(build / "checkouts/SwiftTerm/LICENSE", resources / "SwiftTerm-LICENSE")
     for binary in ("Launcher", "turbo-rust"):
         run("lipo", macos / binary, "-verify_arch", "arm64")
     # Local builds and the intermediate CI bundle use an ad hoc signature.

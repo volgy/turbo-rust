@@ -516,6 +516,14 @@ impl App {
     }
 
     fn key(&mut self, key: KeyEvent) -> io::Result<()> {
+        // The macOS window also sends Ctrl+Q. Honor it inside dialogs without
+        // inserting a 'q' into a prompt. The key inspector must remain passive.
+        if key.code == Char('q')
+            && key.modifiers == KeyModifiers::CONTROL
+            && !matches!(self.mode, Mode::Inspect(_))
+        {
+            return self.action(Quit);
+        }
         let letter = match key.code {
             Char(c) => c.to_ascii_lowercase(),
             _ => '\0',
@@ -1033,6 +1041,18 @@ mod tests {
     }
 
     #[test]
+    fn quit_from_a_dialog_still_protects_edits() -> io::Result<()> {
+        let mut app = App::new(Path::new(env!("CARGO_MANIFEST_DIR")))?;
+        app.key(KeyEvent::new(Char('z'), KeyModifiers::NONE))?;
+        app.action(Find)?;
+        app.key(KeyEvent::new(Char('q'), KeyModifiers::CONTROL))?;
+        assert!(matches!(app.mode, Mode::Confirm(Quit)));
+        app.key(KeyEvent::new(Esc, KeyModifiers::NONE))?;
+        assert!(!app.quit && app.windows[0].dirty);
+        Ok(())
+    }
+
+    #[test]
     fn inspect_key_never_runs_a_command_or_edits_text() -> io::Result<()> {
         let mut app = App::new(Path::new(env!("CARGO_MANIFEST_DIR")))?;
         let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
@@ -1041,6 +1061,7 @@ mod tests {
         }
         for key in [
             KeyEvent::new(Char('x'), KeyModifiers::ALT),
+            KeyEvent::new(Char('q'), KeyModifiers::CONTROL),
             plain(Char('≈')),
             plain(F(9)),
         ] {

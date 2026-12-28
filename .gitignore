@@ -3,3 +3,6 @@
 /dist
 *.p12
 *.p8
+
+/packaging/macos/.build/
+/packaging/macos/.swiftpm/

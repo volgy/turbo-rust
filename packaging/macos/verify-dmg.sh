@@ -36,3 +36,5 @@ if [ "${1-}" = --notarized ]; then
     spctl --assess --type execute --verbose=2 "$app"
     codesign --verify --strict --check-notarization "$cli"
 fi
+test -s "$app/Contents/Resources/SwiftTerm-LICENSE"
+"$app/Contents/MacOS/Launcher" --smoke-test

@@ -8,7 +8,7 @@ The [GitHub workflow](.github/workflows/ci.yml) builds on native macOS ARM64, Wi
 4. After the checks pass, tag that exact commit with an annotated `vX.Y.Z` tag and push the tag. Do not move a published tag.
 5. Review the GitHub release and verify the published downloads with `shasum -a 256 -c SHA256SUMS` from the download directory.
 
-A tag must match the IDE version and have its own notes. Each runner executes the extracted binary and checks its version. The macOS runner additionally builds the Terminal launcher and verifies the DMG. Assembly requires all five packages. Only the publish job receives write access to this repository. It uploads to a draft and then publishes. A failed upload can be retried against the draft. Published releases are never overwritten.
+A tag must match the IDE version and have its own notes. Each runner executes the extracted binary and checks its version. The macOS runner builds the native window with Swift Package Manager (Swift 6.2 or later) and the [pinned SwiftTerm dependency](packaging/macos/Package.resolved). Both rehearsal and signed builds run the launcher from a read-only DMG. The window test opens a temporary Cargo project, builds it, edits the source and checks the save prompt on close. Assembly requires all five packages. Only the publish job receives write access to this repository. It uploads to a draft and then publishes. A failed upload can be retried against the draft. Published releases are never overwritten.
 
 ## macOS release signing
 

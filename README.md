@@ -12,22 +12,26 @@ Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt te
 
 ## Installation
 
-With [Homebrew](https://github.com/volgy/homebrew-tap), install the terminal executable on Apple Silicon (macOS 13 or later) or Linux (x86-64 or ARM64). This works directly in iTerm2.
+Install Rust and Cargo separately to build projects. [Download the latest release](https://github.com/volgy/turbo-rust/releases/latest) for packages, release notes and SHA-256 checksums.
 
-```sh
-brew install --formula volgy/tap/turbo-rust
-turbo-rust --version
-```
+### macOS (Apple Silicon, macOS 13 or later)
 
-Use `brew upgrade turbo-rust` to update to a newer release.
+All three options run the same blue editor and [signed executable](RELEASING.md#macos-release-signing).
 
-The [release downloads](https://github.com/volgy/turbo-rust/releases) include an Apple Silicon DMG and terminal archive, a Windows x64 ZIP and Linux x86-64 and ARM64 archives. Each release includes notes and SHA-256 checksums. See [the release process](RELEASING.md).
+| Choose | Launch | Update |
+| --- | --- | --- |
+| **DMG** | Drag Turbo Rust to Applications. Open it from Finder in its own window. | Replace the app from a new DMG. |
+| **[Homebrew](https://github.com/volgy/homebrew-tap)** | Run `brew install --formula volgy/tap/turbo-rust`, then `turbo-rust` in iTerm2 or Terminal. | `brew upgrade turbo-rust` |
+| **macOS `.tar.gz`** | Extract the archive and run `./turbo-rust` in your terminal. | Replace the executable manually. |
 
-- **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use Homebrew or the `turbo-rust` executable from the terminal archive. Starting with v0.2.0, the [signed and notarized DMG](RELEASING.md#macos-release-signing) includes the same signed executable as the terminal archive.
-- **Windows** — Extract the ZIP and run `turbo-rust.exe` in Windows Terminal.
-- **Linux** — Extract the matching archive and run `./turbo-rust`. The binaries are built on Ubuntu 24.04.
+The app and terminal command can coexist and update independently. In the app, use **left Option** for Alt shortcuts and **right Option** for special characters.
 
-Install Rust and Cargo to build projects. Run `turbo-rust path/to/project` from a terminal to open a specific workspace. From source, use `cargo build --locked --release -p turbo-rust`.
+### Windows and Linux
+
+- **Windows x64** — Extract the ZIP and run `turbo-rust.exe` in Windows Terminal.
+- **Linux x86-64 or ARM64** — Use the Homebrew commands above or extract the matching `.tar.gz` and run `./turbo-rust`. The binaries are built on Ubuntu 24.04.
+
+Run `turbo-rust path/to/project` from a terminal to open a specific workspace. From source, use `cargo build --locked --release -p turbo-rust`.
 
 ## Take a first lap
 
