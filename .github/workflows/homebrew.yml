@@ -2,6 +2,10 @@ name: Update Homebrew formula
 
 on:
   workflow_call:
+    inputs:
+      dry_run:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -83,6 +87,14 @@ jobs:
     timeout-minutes: 10
     environment: homebrew
     steps:
+      - name: Require the tap deploy key
+        env:
+          HAS_KEY: ${{ secrets.TAP_DEPLOY_KEY != '' }}
+        run: |
+          if [[ "$HAS_KEY" != true ]]; then
+            echo "::error::Missing TAP_DEPLOY_KEY in the homebrew environment."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: volgy/homebrew-tap
@@ -93,8 +105,9 @@ jobs:
         with:
           name: turbo-rust-formula
           path: Formula
-      - name: Publish the tested formula
+      - name: Check or publish the tested formula
         env:
+          DRY_RUN: ${{ inputs.dry_run }}
           BASE: ${{ needs.prepare.outputs.base }}
           CHECKSUM: ${{ needs.prepare.outputs.checksum }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -113,4 +126,8 @@ jobs:
             exit 1
           fi
           git rebase --onto FETCH_HEAD "$BASE"
-          git push origin HEAD:main
+          if [[ "$DRY_RUN" == true ]]; then
+            git push --dry-run origin HEAD:main
+          else
+            git push origin HEAD:main
+          fi

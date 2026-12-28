@@ -38,7 +38,9 @@ Check the names with `gh secret list --repo volgy/turbo-rust --env macos-signing
 
 ## Homebrew
 
-After publishing a stable release, CI calls the [Homebrew workflow](.github/workflows/homebrew.yml). It checks the latest stable archives against both GitHub's asset digests and `SHA256SUMS`. The same candidate formula must pass installation and `brew test` on Apple Silicon and both Linux architectures before the workflow pushes `Formula/turbo-rust.rb` to [volgy/homebrew-tap](https://github.com/volgy/homebrew-tap). Release rehearsals skip this step.
+After publishing a stable release, CI calls the [Homebrew workflow](.github/workflows/homebrew.yml). It checks the latest stable archives against both GitHub's asset digests and `SHA256SUMS`. The same candidate formula must pass installation and `brew test` on Apple Silicon and both Linux architectures before the workflow pushes `Formula/turbo-rust.rb` to [volgy/homebrew-tap](https://github.com/volgy/homebrew-tap).
+
+The manual rehearsal on `main` runs the same Homebrew workflow against the latest published stable release. It checks SSH authentication with a dry-run push and leaves the tap unchanged.
 
 To retry independently, run `gh workflow run homebrew.yml --ref main`. A failed Homebrew update leaves the GitHub release available. The workflow refuses downgrades, changed checksums for the same version and concurrent edits to the formula. Changes to other packages are preserved.
 

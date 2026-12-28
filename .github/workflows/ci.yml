@@ -192,6 +192,13 @@ jobs:
           gh release edit "$tag" --notes-file "$notes" --draft=false
 
   homebrew:
-    needs: publish
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [assemble, publish]
+    if: >-
+      !cancelled() && needs.assemble.result == 'success' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag' && needs.publish.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     uses: ./.github/workflows/homebrew.yml
+    # Allow the called job to resolve its homebrew environment secret.
+    secrets: inherit
+    with:
+      dry_run: ${{ github.event_name == 'workflow_dispatch' }}
