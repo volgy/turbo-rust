@@ -23,7 +23,7 @@ Use `brew upgrade turbo-rust` to update to a newer release.
 
 The [release downloads](https://github.com/volgy/turbo-rust/releases) include an Apple Silicon DMG and terminal archive, a Windows x64 ZIP and Linux x86-64 and ARM64 archives. Each release includes notes and SHA-256 checksums. See [the release process](RELEASING.md).
 
-- **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use Homebrew or the `turbo-rust` executable from the terminal archive. Version 0.1.0 predates Developer ID signing and notarization, so Gatekeeper may block that download. New tagged releases require [Apple signing and notarization](RELEASING.md#macos-release-signing).
+- **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use Homebrew or the `turbo-rust` executable from the terminal archive. Starting with v0.2.0, the [signed and notarized DMG](RELEASING.md#macos-release-signing) includes the same signed executable as the terminal archive.
 - **Windows** — Extract the ZIP and run `turbo-rust.exe` in Windows Terminal.
 - **Linux** — Extract the matching archive and run `./turbo-rust`. The binaries are built on Ubuntu 24.04.
 
@@ -113,7 +113,7 @@ Use a trusted workspace. The client disables build scripts, procedural macro exp
 
 ## Arrange your desktop
 
-On `main` after v0.1.0, the **File** menu lists the last five files closed in this workspace. Press **Esc F 1** to return to the most recently closed file at its previous cursor position, or choose a numbered entry with the mouse.
+The **File** menu lists the last five files closed in this workspace. Press **Esc F 1** to return to the most recently closed file at its previous cursor position, or choose a numbered entry with the mouse.
 
 Open a second file with **Project → Manifest** (**Esc P M**). Try **Esc W T** to tile both editors or **Esc W A** to cascade them. Click a visible window to bring it forward. Drag its title to move it or its lower-right corner to resize it. A full-width window needs to be shrunk before it can move sideways.
 
@@ -128,7 +128,7 @@ Desktop files live in `~/.local/state/turbo-rust/` or `$XDG_STATE_HOME/turbo-rus
 Click a menu title and then a command, or drag from the title to the command and release. The bottom shortcuts are clickable, including **Make** and **Run**.
 
 - Click to place the cursor, drag to select, or Shift-click to extend a selection. Use the wheel or a two-finger scroll to move through the file.
-- On `main` after v0.1.0, the active window shows a scrollbar on the right for long files and along the bottom for long lines. Click an arrow to move one step, click the track to move a page, or drag the square to jump.
+- The active window shows a scrollbar on the right for long files and along the bottom for long lines. Click an arrow to move one step, click the track to move a page, or drag the square to jump.
 - Click **[■]** to close a window or dialog and **[↕]** to zoom the editor. Click a file, directory or target to open it.
 - Click a compiler diagnostic to jump to its source. Scroll over the diagnostic to cycle through messages. Click the Messages title for the build log.
 
@@ -201,7 +201,7 @@ Check and Make open a compilation window showing the last Cargo artifact, built 
 
 Run `cargo run -p crt --example palette` for a [16-color picker](crt/examples/palette.rs). Use the arrows to move and Esc to quit. To edit the same demo, open `cargo run -- crt/examples/palette.rs` and press **Esc R R**.
 
-On `main` after v0.1.0, try `cargo run -p crt --example conio` for the [rainbow typewriter](crt/examples/conio.rs). The Turbo C++ routines share the same screen and keyboard buffer. Use `getch()?` for silent input, `getche()?` to echo printable characters, `kbhit()?` to poll, and `ungetch(key)?` to put one key back. Use `putch('>')?` for a character and `cputs("Hello\r\n")?` for a string.
+Try `cargo run -p crt --example conio` for the [rainbow typewriter](crt/examples/conio.rs). The Turbo C++ routines share the same screen and keyboard buffer. Use `getch()?` for silent input, `getche()?` to echo printable characters, `kbhit()?` to poll, and `ungetch(key)?` to put one key back. Use `putch('>')?` for a character and `cputs("Hello\r\n")?` for a string.
 
 For a project next to this checkout, add `crt = { path = "../turbo-rust/crt" }` under `[dependencies]`.
 
@@ -252,7 +252,7 @@ Create the window on the main thread. For a still image, `getch()?` displays it 
 
 For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Run**, or launch it directly with `cargo run -p bgi --example sketch`. Drag to draw, press Space to clear, and Esc to quit. After each `present()?`, `mouse_position()` gives a pixel coordinate or `None` outside the window. Query buttons with `is_mouse_down(MouseButton::Left)`.
 
-On `main` after v0.1.0, try `cargo run -p bgi --example tachometer`. Hold Up to accelerate the [VGA tachometer](bgi/examples/tachometer.rs), release to slow down and press Esc to exit. It combines `arc`, `ellipse`, `drawpoly`, `fillpoly` and `floodfill`. Look up any of them with F1.
+Try `cargo run -p bgi --example tachometer`. Hold Up to accelerate the [VGA tachometer](bgi/examples/tachometer.rs), release to slow down and press Esc to exit. It combines `arc`, `ellipse`, `drawpoly`, `fillpoly` and `floodfill`. Look up any of them with F1.
 
 ## Scope
 
