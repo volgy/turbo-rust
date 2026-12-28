@@ -1,0 +1,34 @@
+# Turbo Rust roadmap
+
+The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Keep the look, keyboard sequences, mouse behavior and short edit–make–run cycle familiar. Use Cargo where the original tools depended on DOS.
+
+## Distribution
+
+- [x] GitHub Actions checks on macOS Apple Silicon, Windows x64 and Linux x86-64 and ARM64.
+- [ ] Native release archives, Apple Silicon DMG, SHA-256 checksums and versioned release notes on GitHub.
+- [ ] Install and upgrade through `volgy/tap`.
+- [ ] Developer ID signing and Apple notarization when credentials are available.
+
+## Classic desktop
+
+- [ ] Raised dialog buttons, default actions, history lists and draggable dialogs.
+- [ ] Local menus on right-click and Alt+F10, plus functional scrollbars.
+- [ ] About dialog and customizable DOS colors.
+- [ ] Compile window showing real progress and results.
+- [ ] Options dialogs for the editor, mouse, directories and compiler settings with meaningful Rust equivalents.
+
+## Editor
+
+- [ ] Go to line, Find and Replace, and open file at cursor.
+- [ ] Reopen recent files at the bottom of File.
+- [ ] Insert/overwrite indicator, place markers and persistent blocks.
+- [ ] Optional original two-key commands without breaking terminal shortcuts.
+- [ ] Optional backup files.
+
+## Libraries and examples
+
+- [ ] Extend BGI with arcs, polygons, flood fill, viewports, image operations, fonts and a graphics demo.
+- [ ] Expand Crt with Turbo C++ `conio.h` routines, text windows, scrolling and line operations.
+- [ ] Explore PC speaker tones, reusable Turbo Vision controls, a calculator and an ASCII table.
+
+Check the [design notes](DESIGN.md) against the manuals before assigning original keys. Preserve a menu path for terminals that intercept them.

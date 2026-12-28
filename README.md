@@ -4,9 +4,9 @@
   <img src="assets/turbo-rust.gif" width="960" alt="Stepping through Rust code, evaluating a watch, switching stack frames and opening F1 help in Turbo Rust">
 </p>
 
-Turbo Rust is a terminal IDE for Rust inspired by the DOS versions of Turbo C++ and Turbo Pascal. Edit a module, press **F9** to build, jump straight to a compiler error, and press **Ctrl+F9** to run. It all fits in an 80×25 terminal.
+Turbo Rust is a terminal IDE for Rust inspired by Turbo C++ 3.0 for DOS. Edit a module, press **F9** to build, jump straight to a compiler error, and press **Ctrl+F9** to run. It all fits in an 80×25 terminal.
 
-Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt text mode](crt/src/lib.rs). The [design notes](DESIGN.md) trace the menus, shortcuts and project model back to the original Borland manuals.
+Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt text mode](crt/src/lib.rs). The [design notes](DESIGN.md) trace the menus, shortcuts and project model back to the original Borland manuals. See the [roadmap](ROADMAP.md) for the remaining desktop and release work.
 
 **Try the recording.** Open [the RPM calculator](examples/boost.rs) with `cargo run -- examples/boost.rs`. Click the left border beside `let speed = boost(rpm);`, then press **Esc D R** to debug. At the breakpoint, press **F7** and then **F8**. Choose **Esc D A**, type `rpm * gain` and press Enter. The watch should read `6400`. Press **Esc D K**, select `main` and press Enter to inspect the caller. **Esc D E** stops the session. See [debugger setup](#step-through-a-program) for LLDB requirements.
 

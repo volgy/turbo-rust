@@ -32,8 +32,10 @@ pub struct Project {
 
 impl Project {
     pub fn load(start: &Path) -> io::Result<Self> {
+        // Cargo and the editor can use different Windows path prefixes.
+        let start = start.canonicalize()?;
         let dir = if start.is_dir() {
-            start
+            start.as_path()
         } else {
             start.parent().unwrap()
         };
@@ -65,7 +67,11 @@ impl Project {
                     package: pkg.name.to_string(),
                     flag,
                     name: t.name.clone(),
-                    source: t.src_path.clone().into_std_path_buf(),
+                    source: t
+                        .src_path
+                        .as_std_path()
+                        .canonicalize()
+                        .unwrap_or_else(|_| t.src_path.clone().into_std_path_buf()),
                     default,
                 });
             }
@@ -75,10 +81,14 @@ impl Project {
             .ancestors()
             .map(|d| d.join("Cargo.toml"))
             .find(|p| p.is_file());
-        let package = meta
-            .packages
-            .iter()
-            .find(|p| Some(p.manifest_path.as_std_path()) == manifest.as_deref());
+        let package = manifest.and_then(|file| {
+            meta.packages.iter().find(|p| {
+                p.manifest_path
+                    .as_std_path()
+                    .canonicalize()
+                    .is_ok_and(|path| path == file)
+            })
+        });
         let mut candidates = targets
             .iter()
             .enumerate()
@@ -90,7 +100,7 @@ impl Project {
             .position(|t| t.source == start)
             .or_else(|| first.filter(|_| candidates.next().is_none()));
         Ok(Self {
-            root: meta.workspace_root.into_std_path_buf(),
+            root: meta.workspace_root.as_std_path().canonicalize()?,
             targets,
             selected,
             release: false,

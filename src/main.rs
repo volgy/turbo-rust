@@ -852,10 +852,21 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
-    let start = env::args_os()
-        .nth(1)
-        .map(PathBuf::from)
-        .unwrap_or(env::current_dir()?);
+    let start = match env::args_os().nth(1) {
+        Some(arg) if arg == "--version" || arg == "-V" => {
+            println!("turbo-rust {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some(arg) if arg == "--help" || arg == "-h" => {
+            println!(
+                "Turbo Rust {}\nUsage: turbo-rust [PROJECT_OR_FILE]\nF1 help   Esc menus   Ctrl+Q quit",
+                env!("CARGO_PKG_VERSION")
+            );
+            return Ok(());
+        }
+        Some(path) => PathBuf::from(path),
+        None => env::current_dir()?,
+    };
     let mut app = App::new(&start)?;
     app.state_dir = desktop::state_dir();
     app.restore_desktop(start.is_file().then_some(&start));
