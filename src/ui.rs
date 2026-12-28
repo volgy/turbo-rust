@@ -1,0 +1,513 @@
+use crate::{
+    App, Mode,
+    menu::{Action, MENUS},
+    mouse::{Hit, Mouse},
+};
+use ratatui::{
+    crossterm::event::KeyCode,
+    prelude::*,
+    widgets::{Block, BorderType, Clear, Paragraph, Wrap},
+};
+use regex::Regex;
+use std::sync::LazyLock;
+
+const BLUE: Color = Color::Rgb(0, 0, 170);
+const TEAL: Color = Color::Rgb(0, 170, 170);
+const CYAN: Color = Color::Rgb(85, 255, 255);
+const GOLD: Color = Color::Rgb(255, 255, 85);
+const SILVER: Color = Color::Rgb(195, 195, 195);
+const RED: Color = Color::Rgb(170, 0, 0);
+const BLACK: Color = Color::Black;
+const WHITE: Color = Color::White;
+
+pub const HELP: &str = "F10 or Esc    Menu bar. Use arrows and Enter, or type
+              the red letters. Esc cancels a dialog.
+Esc then key  Same as Alt+key in the editor
+Esc H I       Inspect what your terminal sends
+Mouse         Click commands, drag text, wheel to scroll
+F2   Save     F3   Open     F5   Zoom     F6   Next
+Alt+1..9      Switch window     Alt+F5  User screen
+Alt+F3        Close window      Alt+X / Ctrl+Q  Exit
+
+Shift+arrows  Select text       Ctrl+A  Select all
+Ctrl+X/C/V    Cut, copy, paste (IDE clipboard)
+Ctrl+Z/Y      Undo, redo        Ctrl+F  Find
+Ctrl+L        Search again      Esc P T  Choose target
+
+Alt+F9        Check             F9      Make
+Ctrl+F9       Run               Esc R T  Test package
+Alt+F7/F8     Previous / next compiler diagnostic
+Esc W M       Full build log    Esc R R  Run
+
+Cargo commands save all windows. The target stays
+selected when you switch files. Run trusted code only.";
+
+fn colors(fg: Color, bg: Color) -> Style {
+    Style::new().fg(fg).bg(bg)
+}
+fn bar() -> Style {
+    colors(BLACK, SILVER)
+}
+fn hot(name: &'static str) -> Vec<Span<'static>> {
+    let (prefix, rest) = crate::menu::split_label(name);
+    vec![prefix.into(), rest[..1].fg(RED), rest[1..].into()]
+}
+fn row(r: Rect, y: u16) -> Rect {
+    Rect::new(r.x, y, r.width, 1)
+}
+fn centered(area: Rect, w: u16, h: u16) -> Rect {
+    let w = w.min(area.width - 2);
+    let h = h.min(area.height - 2);
+    Rect::new((area.width - w) / 2, (area.height - h) / 2, w, h)
+}
+fn panel(f: &mut Frame, mouse: &mut Mouse, r: Rect, title: &str) -> Rect {
+    mouse.register(r, Hit::Panel);
+    let shadow = Rect::new(r.x + 2, r.y + 1, r.width, r.height).intersection(f.area());
+    f.render_widget(Block::new().bg(BLACK), shadow);
+    f.render_widget(Clear, r);
+    f.render_widget(
+        Block::bordered()
+            .border_type(BorderType::Double)
+            .style(bar())
+            .title(Line::from(format!(" {title} ")).centered()),
+        r,
+    );
+    if !title.is_empty() {
+        let close = Rect::new(r.x + 2, r.y, 3, 1);
+        f.render_widget(Paragraph::new("[■]").style(bar()), close);
+        mouse.register(close, Hit::Key(KeyCode::Esc));
+    }
+    r.inner(Margin::new(2, 1))
+}
+
+fn buttons(
+    mouse: &mut Mouse,
+    area: Rect,
+    items: &[(&'static str, &'static str, Hit)],
+) -> Line<'static> {
+    let mut spans = Vec::new();
+    let mut x = area.x;
+    for &(key, label, hit) in items {
+        let key = key.fg(RED);
+        let width = (key.width() + label.trim_end().len()) as u16;
+        if x + width <= area.right() {
+            mouse.register(Rect::new(x, area.y, width, 1), hit);
+        }
+        x += (key.width() + label.len()) as u16;
+        spans.extend([key, label.into()]);
+    }
+    Line::from(spans)
+}
+
+pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
+    mouse.clear();
+    let area = f.area();
+    if area.width < 40 || area.height < 12 {
+        f.render_widget(Paragraph::new("Turbo Rust needs 40 x 12 or larger"), area);
+        return;
+    }
+    let mut top = vec![" ≡ ".into()];
+    let mut menu_x = 3;
+    mouse.register(Rect::new(0, 0, 3, 1), Hit::Key(KeyCode::Esc));
+    for (n, (name, _)) in MENUS.iter().enumerate() {
+        let active = matches!(app.mode,Mode::Menu(i, _) if i == n);
+        let x = top.iter().map(Span::width).sum::<usize>() as u16;
+        mouse.register(
+            Rect::new(x, 0, name.len() as u16 + 2, 1),
+            Hit::Command(Action::OpenMenu(n)),
+        );
+        if active {
+            menu_x = x;
+        }
+        let mut label = vec![" ".into()];
+        label.extend(hot(name));
+        label.push(" ".into());
+        for s in label {
+            top.push(if active { s.bg(TEAL) } else { s });
+        }
+    }
+    f.render_widget(Paragraph::new(Line::from(top)).style(bar()), row(area, 0));
+    let mh = if app.zoom { 0 } else { 5 };
+    let editor = Rect::new(0, 1, area.width, area.height - 2 - mh);
+    let footer = row(area, area.height - 1);
+    let mut status = Line::default();
+    let editing = matches!(app.mode, Mode::Edit);
+    if editing {
+        status = buttons(
+            mouse,
+            footer,
+            &[
+                (" F1", " Help ", Hit::Command(Action::Help)),
+                (" F2", " Save ", Hit::Command(Action::Save)),
+                (" F3", " Open ", Hit::Command(Action::Open)),
+                (" F6", " Next ", Hit::Command(Action::Next)),
+                (" F9", " Make ", Hit::Command(Action::Make)),
+                (" ^F9", " Run ", Hit::Command(Action::Run)),
+                (" Esc", " Menu ", Hit::Key(KeyCode::Esc)),
+                (" Alt+X", " Exit", Hit::Command(Action::Quit)),
+            ],
+        );
+    }
+    if let Some(w) = app.windows.get_mut(app.active) {
+        let path = w.path.strip_prefix(&app.project.root).unwrap_or(&w.path);
+        let dirty = if w.dirty { " *" } else { "" };
+        let pos = w.text.cursor();
+        let frame = Block::bordered()
+            .border_type(BorderType::Double)
+            .style(colors(CYAN, BLUE))
+            .title(" [■] ".fg(WHITE))
+            .title(
+                Line::from(format!(" {}{dirty} ", path.display()))
+                    .fg(WHITE)
+                    .centered(),
+            )
+            .title(
+                Line::from(format!(" {} [↕] ", app.active + 1))
+                    .fg(WHITE)
+                    .right_aligned(),
+            )
+            .title_bottom(format!(" {}:{} ", pos.0 + 1, pos.1 + 1));
+        let inner = frame.inner(editor);
+        if editing {
+            mouse.register(inner, Hit::Editor);
+            mouse.register(Rect::new(2, editor.y, 3, 1), Hit::Command(Action::Close));
+            mouse.register(
+                Rect::new(editor.right() - 5, editor.y, 3, 1),
+                Hit::Command(Action::Zoom),
+            );
+        }
+        f.render_widget(frame, editor);
+        w.text.set_style(colors(GOLD, BLUE));
+        w.text.set_cursor_line_style(Style::new());
+        w.text.set_cursor_style(colors(BLUE, WHITE));
+        w.text.set_selection_style(colors(BLACK, TEAL));
+        w.text.set_search_style(colors(BLACK, GOLD));
+        f.render_widget(&w.text, inner);
+        if path.extension().is_some_and(|s| s == "rs") {
+            highlight(f, inner);
+        }
+    } else {
+        f.render_widget(
+            Paragraph::new("F3  Open a file    •    F10  Menu")
+                .centered()
+                .style(colors(CYAN, BLUE)),
+            editor,
+        );
+    }
+
+    if !app.zoom {
+        let messages = Rect::new(0, editor.bottom(), area.width, mh);
+        if editing {
+            mouse.register(messages, Hit::Command(Action::Log));
+            if !app.report.issues.is_empty() {
+                mouse.register(row(messages, messages.y + 2), Hit::Diagnostic);
+            }
+        }
+        let profile = if app.project.release {
+            "release"
+        } else {
+            "dev"
+        };
+        let label = app
+            .project
+            .target()
+            .map_or("Project > Target...".into(), |t| t.label());
+        let report = &app.report;
+        let mut lines = vec![Line::from(vec![
+            format!(" {}  ", report.status).fg(WHITE),
+            format!(" {label}  [{profile}]").fg(GOLD),
+        ])];
+        if let Some(issue) = report.issues.get(report.index) {
+            lines.push(
+                Line::from(format!(
+                    " {}/{}  {}",
+                    report.index + 1,
+                    report.issues.len(),
+                    issue.summary
+                ))
+                .fg(if issue.error { Color::LightRed } else { GOLD }),
+            );
+            let hint = issue
+                .detail
+                .lines()
+                .find(|l| l.contains("help:") || l.contains("^^"))
+                .unwrap_or("Alt+F7/F8  Cycle diagnostics   Window > Messages  Full log");
+            lines.push(Line::from(format!(" {}", hint.trim())));
+        } else {
+            lines.push(Line::from(format!(" {}", app.project.root.display())));
+            let hints = [
+                (
+                    " Esc P T",
+                    "  Choose target  ",
+                    Hit::Command(Action::Targets),
+                ),
+                ("  Esc R R", "  Run  ", Hit::Command(Action::Run)),
+                ("  Esc W M", "  Build log", Hit::Command(Action::Log)),
+            ];
+            let mut x = messages.x + 1;
+            let mut line = Line::default();
+            for (key, label, hit) in hints {
+                let width = (key.len() + label.len()) as u16;
+                if editing && x + width < messages.right() {
+                    mouse.register(Rect::new(x, messages.y + 3, width, 1), hit);
+                }
+                line.push_span(key.fg(WHITE));
+                line.push_span(label);
+                x += width;
+            }
+            lines.push(line);
+        }
+        f.render_widget(
+            Paragraph::new(lines).style(colors(CYAN, BLUE)).block(
+                Block::bordered()
+                    .title(" Messages ")
+                    .title_alignment(Alignment::Center),
+            ),
+            messages,
+        );
+    }
+
+    // Modal dialogs obscure all editor and menu hit regions.
+    if !matches!(app.mode, Mode::Edit | Mode::Menu(..)) {
+        mouse.clear();
+        mouse.register(footer, Hit::Panel);
+    }
+    match &app.mode {
+        Mode::Edit | Mode::Screen => {}
+        Mode::Inspect(last) => {
+            let r = panel(f, mouse, centered(area, 62, 8), "Inspect key");
+            let result = match last {
+                None => "Waiting for a key...".to_owned(),
+                Some(k) => {
+                    let modifiers = if k.modifiers.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{}+", k.modifiers)
+                    };
+                    format!("{modifiers}{}   →   {}", k.code, crate::menu::describe(*k))
+                }
+            };
+            let lines = vec![
+                "Press a shortcut to see what reaches the editor.".into(),
+                "".into(),
+                Line::from(result).style(colors(WHITE, BLUE)),
+                "".into(),
+                "If nothing changes, the key may have been intercepted.".into(),
+                "No commands run here. Press Esc to return.".into(),
+            ];
+            f.render_widget(Paragraph::new(lines).style(bar()), r);
+            status = buttons(
+                mouse,
+                footer,
+                &[(" Esc", "  Return", Hit::Key(KeyCode::Esc))],
+            );
+        }
+        Mode::Menu(m, selected) => {
+            status = " Alt prefix   X Exit   1-9 Window   F9 Check   Arrows Navigate   Esc Cancel"
+                .into();
+            if let Some(sel) = selected {
+                let items = MENUS[*m].1;
+                let r = Rect::new(menu_x.min(area.width - 32), 1, 30, items.len() as u16 + 2);
+                let inner = panel(f, mouse, r, "");
+                for (i, (a, label, shortcut, hint)) in items.iter().enumerate() {
+                    let check = if *a == Action::Release && app.project.release {
+                        "✓ "
+                    } else {
+                        "  "
+                    };
+                    let mut line = vec![check.into()];
+                    line.extend(hot(label));
+                    line.push(
+                        format!(
+                            "{shortcut:>width$}",
+                            width = 25 - line.iter().map(Span::width).sum::<usize>()
+                        )
+                        .into(),
+                    );
+                    let style = if *sel == i {
+                        status = format!(" {hint}").into();
+                        bar().bg(TEAL)
+                    } else {
+                        bar()
+                    };
+                    mouse.register(row(inner, inner.y + i as u16), Hit::Item(i));
+                    f.render_widget(
+                        Paragraph::new(Line::from(line)).style(style),
+                        row(inner, inner.y + i as u16),
+                    );
+                }
+            }
+        }
+        Mode::Choose(i) => {
+            let names = app.project.targets.iter().map(|t| t.label()).collect();
+            choices(f, mouse, "Primary target", names, *i);
+            status = list_controls(mouse, footer);
+        }
+        Mode::Browse(paths, i) => {
+            let dir = paths[0].parent().unwrap();
+            let names = paths
+                .iter()
+                .map(|p| {
+                    if p.ends_with("..") {
+                        return "../".into();
+                    }
+                    let name = p.file_name().unwrap_or_default().to_string_lossy();
+                    if p.is_dir() {
+                        format!("{name}/")
+                    } else {
+                        name.into_owned()
+                    }
+                })
+                .collect();
+            choices(f, mouse, &format!("Open  •  {}", dir.display()), names, *i);
+            status = list_controls(mouse, footer);
+        }
+        Mode::Info(title, msg, scroll) => {
+            let r = centered(area, 76, msg.lines().count().clamp(6, 22) as u16 + 4);
+            let inner = panel(f, mouse, r, title);
+            f.render_widget(
+                Paragraph::new(msg.as_str())
+                    .wrap(Wrap { trim: false })
+                    .scroll((*scroll, 0))
+                    .style(bar()),
+                inner,
+            );
+            status = buttons(
+                mouse,
+                footer,
+                &[
+                    (" ↑", " Up  ", Hit::Key(KeyCode::Up)),
+                    (" ↓", " Down  ", Hit::Key(KeyCode::Down)),
+                    (" PgUp", "  ", Hit::Key(KeyCode::PageUp)),
+                    (" PgDn", "  ", Hit::Key(KeyCode::PageDown)),
+                    (" Esc", " Return", Hit::Key(KeyCode::Esc)),
+                ],
+            );
+        }
+        Mode::Prompt(action, s) => {
+            let title = if *action == Action::New {
+                "New file • relative to workspace"
+            } else {
+                "Find"
+            };
+            let r = panel(f, mouse, centered(area, 60, 5), title);
+            let input = Line::from(vec![s.as_str().into(), " ".bg(WHITE)]);
+            let scroll = input.width().saturating_sub(r.width as usize);
+            f.render_widget(
+                Paragraph::new(input)
+                    .style(colors(GOLD, BLUE))
+                    .scroll((0, scroll as u16)),
+                row(r, r.y + 1),
+            );
+            status = buttons(
+                mouse,
+                footer,
+                &[
+                    (" Enter", "  Accept   ", Hit::Key(KeyCode::Enter)),
+                    (" Esc", "  Cancel", Hit::Key(KeyCode::Esc)),
+                ],
+            );
+        }
+        Mode::Confirm(action) => {
+            let title = if *action == Action::Quit {
+                "Save all changes before exiting?"
+            } else {
+                "Save changes before closing?"
+            };
+            let r = panel(f, mouse, centered(area, 52, 5), title);
+            let mut controls = row(r, r.y + 1);
+            controls.x += controls.width.saturating_sub(31) / 2;
+            controls.width = r.right() - controls.x;
+            let line = buttons(
+                mouse,
+                controls,
+                &[
+                    ("Y", " Save    ", Hit::Key(KeyCode::Char('y'))),
+                    ("N", " Discard    ", Hit::Key(KeyCode::Char('n'))),
+                    ("Esc", " Cancel", Hit::Key(KeyCode::Esc)),
+                ],
+            );
+            f.render_widget(Paragraph::new(line).style(bar()), controls);
+            status = " Unsaved changes".into();
+        }
+    }
+    f.render_widget(
+        Paragraph::new(status).style(bar()),
+        row(area, area.height - 1),
+    );
+}
+
+fn list_controls(mouse: &mut Mouse, footer: Rect) -> Line<'static> {
+    buttons(
+        mouse,
+        footer,
+        &[
+            (" ↑", " Up  ", Hit::Key(KeyCode::Up)),
+            (" ↓", " Down  ", Hit::Key(KeyCode::Down)),
+            (" Enter", " Open  ", Hit::Key(KeyCode::Enter)),
+            (" Esc", " Cancel", Hit::Key(KeyCode::Esc)),
+        ],
+    )
+}
+
+fn choices(f: &mut Frame, mouse: &mut Mouse, title: &str, names: Vec<String>, i: usize) {
+    let inner = panel(
+        f,
+        mouse,
+        centered(f.area(), 68, (names.len().min(15) + 2) as u16),
+        title,
+    );
+    let height = inner.height as usize;
+    let offset = i
+        .saturating_sub(height / 2)
+        .min(names.len().saturating_sub(height));
+    for (y, name) in names
+        .iter()
+        .skip(offset)
+        .take(inner.height as usize)
+        .enumerate()
+    {
+        mouse.register(row(inner, inner.y + y as u16), Hit::Choice(offset + y));
+        let style = if offset + y == i {
+            colors(WHITE, BLUE)
+        } else {
+            bar()
+        };
+        f.render_widget(
+            Paragraph::new(name.as_str()).style(style),
+            row(inner, inner.y + y as u16),
+        );
+    }
+}
+
+// Color visible cells only. The textarea owns selection, scrolling, and the cursor.
+fn highlight(f: &mut Frame, area: Rect) {
+    static TOKENS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r#"//.*|"(?:\\.|[^"\\])*"|\b(?:as|async|await|break|const|continue|crate|dyn|else|enum|false|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|true|type|unsafe|use|where|while)\b|\b\d+\b"#).unwrap()
+    });
+    let buf = f.buffer_mut();
+    for y in area.y..area.bottom() {
+        let mut s = String::new();
+        let mut columns = Vec::new();
+        for x in area.x..area.right() {
+            let symbol = buf[(x, y)].symbol();
+            columns.extend(std::iter::repeat_n(x, symbol.len()));
+            s.push_str(symbol);
+        }
+        for token in TOKENS.find_iter(&s) {
+            let color = match token.as_str().as_bytes()[0] {
+                b'/' => CYAN,
+                b'"' => Color::LightMagenta,
+                b'0'..=b'9' => Color::LightGreen,
+                _ => WHITE,
+            };
+            for &x in &columns[token.range()] {
+                let cell = &mut buf[(x, y)];
+                if cell.bg == BLUE {
+                    cell.set_fg(color);
+                }
+            }
+        }
+    }
+}

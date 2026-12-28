@@ -1,0 +1,15 @@
+[package]
+name = "turbo-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cargo_metadata = "0.23"
+ctrlc = "3.5"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+ratatui-textarea = { version = "0.9.5", features = ["search"] }
+regex = "1"
+tempfile = "3"
+
+[workspace]
+members = ["bgi"]
