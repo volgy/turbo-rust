@@ -1,8 +1,8 @@
-<p align="center">
-  <img src="assets/turbo-rust.png" width="144" height="144" alt="Orange pixel crab with a cyan terminal prompt">
-</p>
-
 <h1 align="center">Turbo Rust</h1>
+
+<p align="center">
+  <img src="assets/turbo-rust.gif" width="960" alt="Stepping through Rust code, evaluating a watch, switching stack frames and opening F1 help in Turbo Rust">
+</p>
 
 Turbo Rust is a terminal IDE for Rust inspired by the DOS versions of Turbo C++ and Turbo Pascal. Edit a module, press **F9** to build, jump straight to a compiler error, and press **Ctrl+F9** to run. It all fits in an 80×25 terminal.
 
@@ -193,4 +193,4 @@ Using Turbo Rust to edit or build your own code does not by itself put that code
 
 Unless you explicitly state otherwise, contributions you intentionally submit for inclusion in this project are offered under the same license.
 
-The Turbo Rust name and [crab logo](assets/turbo-rust.png) have a separate [branding policy](BRANDING.md).
+The Turbo Rust name and [crab logo](assets/crab.png) have a separate [branding policy](BRANDING.md).
