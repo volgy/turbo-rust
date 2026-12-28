@@ -14,7 +14,7 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 - [ ] Raised dialog buttons, default actions, history lists and draggable dialogs.
 - [ ] Local menus on right-click and Alt+F10, plus functional scrollbars.
 - [ ] About dialog and customizable DOS colors.
-- [ ] Compile window showing real progress and results.
+- [x] Compile window showing real progress and results.
 - [ ] Options dialogs for the editor, mouse, directories and compiler settings with meaningful Rust equivalents.
 
 ## Editor

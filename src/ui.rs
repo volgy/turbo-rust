@@ -355,6 +355,67 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                 ],
             );
         }
+        Mode::Compiling(action) | Mode::Compiled(action, ..) => {
+            let action = *action;
+            let done = app.job.is_none();
+            let (progress, elapsed) = if let Some(job) = &app.job {
+                (job.progress(), job.started.elapsed())
+            } else if let Mode::Compiled(_, progress, elapsed) = &app.mode {
+                (progress.clone(), *elapsed)
+            } else {
+                unreachable!()
+            };
+            let title = match (action, done) {
+                (Action::Check, true) => "Check complete",
+                (Action::Check, false) => "Checking",
+                (_, true) => "Make complete",
+                _ => "Making",
+            };
+            let inner = panel(f, mouse, centered(area, 54, 10), title);
+            let target = app.project.target().unwrap();
+            let last = if progress.last.is_empty() {
+                "Waiting for Cargo"
+            } else {
+                &progress.last
+            };
+            let hint = if done {
+                "Success. Press any key."
+            } else if progress.cancelled {
+                "Cancelling..."
+            } else {
+                "Esc cancels compilation"
+            };
+            let lines = vec![
+                Line::from(format!(" Project   {}", target.package)),
+                Line::from(format!(" Target    {}", target.name)),
+                Line::from(format!(" Last      {last}")).fg(BLUE),
+                Line::from(""),
+                Line::from(format!(
+                    " Built {:<5} Cached {:<5} {:>5.1}s",
+                    progress.built,
+                    progress.fresh,
+                    elapsed.as_secs_f32()
+                )),
+                Line::from(format!(
+                    " Errors {:<8} Warnings {}",
+                    progress.errors, progress.warnings
+                ))
+                .fg(RED),
+                Line::from(""),
+                Line::from(hint).centered().fg(WHITE).bg(TEAL),
+            ];
+            mouse.register(row(inner, inner.bottom() - 1), Hit::Key(KeyCode::Esc));
+            f.render_widget(Paragraph::new(lines).style(bar()), inner);
+            status = buttons(
+                mouse,
+                footer,
+                &[(
+                    " Esc",
+                    if done { " Return" } else { " Cancel" },
+                    Hit::Key(KeyCode::Esc),
+                )],
+            );
+        }
         Mode::Create(setup) => {
             let inner = panel(f, mouse, centered(area, 64, 10), "New project");
             for (i, t) in TEMPLATES.iter().enumerate() {

@@ -178,7 +178,7 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 
 Use **Alt+1** through **Alt+9** to select an editor by number. Shift+arrows select text. Ctrl+X/C/V use the IDE clipboard, as do Shift+Del, Ctrl+Ins and Shift+Ins. Use the terminal's paste command for text copied from another app. Ctrl+Z/Y undo and redo. **Options → Release** toggles Cargo's release profile for the current workspace.
 
-Check and Make run in the background. While editing, a failed build jumps to the first error with a source location. The log and positions describe the last build, so rebuild after editing. Run and Test use the terminal directly, including stdin. Their diagnostics stay on the user screen.
+Check and Make open a compilation window showing the last Cargo artifact, built and cached counts, elapsed time and source diagnostics. Press Esc to cancel. After success, press any key to return. A failed build jumps to the first error with a source location. The log and positions describe the last build, so rebuild after editing. Run and Test use the terminal directly, including stdin. Their diagnostics stay on the user screen.
 
 ## Crt in another Rust program
 

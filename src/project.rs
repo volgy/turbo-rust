@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
-    io,
+    io::{self, BufReader, Read},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command, Stdio},
+    sync::{Arc, Mutex},
+    thread,
+    time::Instant,
 };
 
 use cargo_metadata::{Message, MetadataCommand, diagnostic::DiagnosticLevel};
@@ -158,15 +161,118 @@ pub struct Report {
     pub executable: Option<PathBuf>,
 }
 
-pub fn build(mut cmd: Command) -> io::Result<Report> {
-    let output = cmd.arg("--message-format=json").output()?;
+#[derive(Default, Clone)]
+pub struct Progress {
+    pub last: String,
+    pub built: usize,
+    pub fresh: usize,
+    pub warnings: usize,
+    pub errors: usize,
+    pub cancelled: bool,
+}
+
+struct Running {
+    child: Child,
+    progress: Progress,
+}
+
+pub struct Build {
+    pub started: Instant,
+    running: Arc<Mutex<Running>>,
+    worker: thread::JoinHandle<io::Result<Report>>,
+}
+
+impl Build {
+    pub fn start(mut cmd: Command) -> io::Result<Self> {
+        let started = Instant::now();
+        let mut child = cmd
+            .arg("--message-format=json")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let out = child.stdout.take().unwrap();
+        let mut err = child.stderr.take().unwrap();
+        let running = Arc::new(Mutex::new(Running {
+            child,
+            progress: Progress::default(),
+        }));
+        let state = Arc::clone(&running);
+        let worker = thread::spawn(move || {
+            // Drain both pipes concurrently. Cargo sends progress to stderr,
+            // machine-readable build results to stdout.
+            let stderr = thread::spawn(move || {
+                let mut bytes = Vec::new();
+                err.read_to_end(&mut bytes)?;
+                Ok::<_, io::Error>(String::from_utf8_lossy(&bytes).into_owned())
+            });
+            let result = collect(&cmd, BufReader::new(out), &state);
+            let (status, cancelled) = {
+                let mut job = state.lock().unwrap();
+                if result.is_err() {
+                    let _ = job.child.kill();
+                }
+                (job.child.wait()?, job.progress.cancelled)
+            };
+            let log = stderr
+                .join()
+                .map_err(|_| io::Error::other("Cargo log reader stopped"))??;
+            let mut report = result?;
+            report.log.insert_str(0, &log);
+            report.status = if cancelled {
+                "Cancelled"
+            } else if status.success() {
+                "Success"
+            } else {
+                "Failed"
+            }
+            .into();
+            Ok(report)
+        });
+        Ok(Self {
+            started,
+            running,
+            worker,
+        })
+    }
+
+    pub fn progress(&self) -> Progress {
+        self.running.lock().unwrap().progress.clone()
+    }
+
+    pub fn cancel(&self) -> io::Result<()> {
+        let mut job = self.running.lock().unwrap();
+        if !job.progress.cancelled && job.child.try_wait()?.is_none() {
+            job.child.kill()?;
+            job.progress.cancelled = true;
+        }
+        Ok(())
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.worker.is_finished()
+    }
+    pub fn join(self) -> thread::Result<io::Result<Report>> {
+        self.worker.join()
+    }
+}
+
+fn collect(cmd: &Command, input: impl io::BufRead, state: &Mutex<Running>) -> io::Result<Report> {
     let mut issues = Vec::new();
     let mut executable = None;
-    let mut log = String::from_utf8_lossy(&output.stderr).into_owned();
-    for msg in Message::parse_stream(&output.stdout[..]) {
+    let mut log = String::new();
+    for msg in Message::parse_stream(input) {
         let msg = match msg? {
-            Message::CompilerArtifact(a) if a.target.is_bin() || a.target.is_example() => {
-                if let Some(path) = a.executable {
+            Message::CompilerArtifact(a) => {
+                let stats = &mut state.lock().unwrap().progress;
+                stats.last = a.target.name.to_string();
+                if a.fresh {
+                    stats.fresh += 1;
+                } else {
+                    stats.built += 1;
+                }
+                if (a.target.is_bin() || a.target.is_example())
+                    && let Some(path) = a.executable
+                {
                     executable = Some(path.into_std_path_buf());
                 }
                 continue;
@@ -175,6 +281,14 @@ pub fn build(mut cmd: Command) -> io::Result<Report> {
             _ => continue,
         };
         let d = msg.message;
+        if !d.spans.is_empty() {
+            let stats = &mut state.lock().unwrap().progress;
+            match d.level {
+                DiagnosticLevel::Error => stats.errors += 1,
+                DiagnosticLevel::Warning => stats.warnings += 1,
+                _ => {}
+            }
+        }
         let detail = d.to_string();
         log.push_str(&detail);
         if let Some(s) = d.spans.iter().find(|s| s.is_primary) {
@@ -192,16 +306,39 @@ pub fn build(mut cmd: Command) -> io::Result<Report> {
         }
     }
     issues.sort_by_key(|i| !i.error);
-    let status = if output.status.success() {
-        "Success"
-    } else {
-        "Failed"
-    };
     Ok(Report {
-        status: status.into(),
         issues,
         log,
         executable,
-        index: 0,
+        ..Report::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, time::Duration};
+
+    #[test]
+    fn compilation_reports_real_artifacts_and_warnings() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("status_demo");
+        crate::create::Template::Console.create(&root)?;
+        fs::write(root.join("src/main.rs"), "fn main() { let unused = 1; }")?;
+        let project = Project::load(&root)?;
+        let mut cmd = project.command("check")?;
+        cmd.env("CARGO_TARGET_DIR", temp.path().join("target"));
+        let job = Build::start(cmd)?;
+        while !job.is_finished() {
+            assert!(job.started.elapsed() < Duration::from_secs(60));
+            thread::sleep(Duration::from_millis(10));
+        }
+        let stats = job.progress();
+        let report = job.join().unwrap()?;
+        assert_eq!(report.status, "Success");
+        assert_eq!(stats.last, "status_demo");
+        assert_eq!((stats.built, stats.warnings, stats.errors), (1, 1, 0));
+        assert!(report.log.contains("unused"));
+        Ok(())
+    }
 }

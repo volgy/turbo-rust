@@ -15,7 +15,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
-    thread,
     time::{Duration, Instant},
 };
 
@@ -378,12 +377,12 @@ impl App {
         };
         self.zoom = false;
         self.debug.output.clear();
+        self.job = Some(project::Build::start(cmd)?);
         self.debug.pending = Some(start);
         self.report = project::Report {
             status: "Building for LLDB ...".into(),
             ..Default::default()
         };
-        self.job = Some(thread::spawn(move || project::build(cmd)));
         Ok(())
     }
 
@@ -587,7 +586,7 @@ mod tests {
                 app.report.status,
                 app.debug.output
             );
-            thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 

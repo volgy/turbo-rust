@@ -40,7 +40,6 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process::Command,
-    thread::{self, JoinHandle},
     time::Duration,
 };
 
@@ -58,6 +57,8 @@ enum Mode {
     Lookup(Action, std::time::Instant),
     Locations(&'static str, Vec<navigation::Location>, usize),
     Create(Setup),
+    Compiling(Action),
+    Compiled(Action, project::Progress, Duration),
     Switch(PathBuf, Option<Template>),
     Position(Rect, bool),
     Choose(usize),
@@ -84,7 +85,7 @@ struct App {
     tiled: bool,
     area: Rect,
     state_dir: Option<PathBuf>,
-    job: Option<JoinHandle<io::Result<Report>>>,
+    job: Option<project::Build>,
     console: Option<Command>,
     quit: bool,
 }
@@ -404,7 +405,8 @@ impl App {
                         status: format!("cargo {verb} ..."),
                         ..Report::default()
                     };
-                    self.job = Some(thread::spawn(move || project::build(cmd)));
+                    self.job = Some(project::Build::start(cmd)?);
+                    self.mode = Mode::Compiling(action);
                 }
             }
             _ => {
@@ -573,6 +575,15 @@ impl App {
                     );
                 }
             },
+            Mode::Compiling(action) => {
+                if key.code == Esc
+                    && let Some(job) = &self.job
+                {
+                    job.cancel()?;
+                }
+                self.mode = Mode::Compiling(action);
+            }
+            Mode::Compiled(..) => {}
             Mode::Create(mut setup) => match key.code {
                 Esc => {}
                 F(3) => self.browse(&setup.directory.clone(), Browser::Folder(setup))?,
@@ -790,10 +801,11 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
         }
         let result = if app.job.as_ref().is_some_and(|j| j.is_finished()) {
             mouse.cancel_drag();
-            let report = app
-                .job
-                .take()
-                .unwrap()
+            let job = app.job.take().unwrap();
+            if let Mode::Compiling(action) = app.mode {
+                app.mode = Mode::Compiled(action, job.progress(), job.started.elapsed());
+            }
+            let report = job
                 .join()
                 .unwrap_or_else(|_| Err(io::Error::other("Build worker stopped")));
             app.report.status = "Cargo failed".into();
@@ -803,6 +815,9 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
             report.and_then(|report| {
                 app.report = report;
                 app.start_debugger()?;
+                if app.report.status != "Success" && matches!(app.mode, Mode::Compiled(..)) {
+                    app.mode = Mode::Edit;
+                }
                 if app.report.status == "Failed" && matches!(app.mode, Mode::Edit) {
                     if app.report.issues.is_empty() {
                         app.action(Log)?;
@@ -970,7 +985,9 @@ mod tests {
         fs::write(root.join("src/main.rs"), "mod other; fn main() {}")?;
         fs::write(root.join("src/other.rs"), "fn bad() {\n    missing();\n}")?;
         let mut app = App::new(root)?;
-        app.report = project::build(app.project.command("check")?)?;
+        app.report = project::Build::start(app.project.command("check")?)?
+            .join()
+            .unwrap()?;
         assert_eq!(app.report.status, "Failed");
         assert!(app.report.issues[0].error);
         app.jump(0)?;

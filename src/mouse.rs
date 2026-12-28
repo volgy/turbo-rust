@@ -104,7 +104,9 @@ impl Mouse {
                         app.focus(i);
                         self.place(app, point, event.modifiers.contains(KeyModifiers::SHIFT));
                     }
-                    None if !matches!(app.mode, Mode::Edit) => app.key(key(KeyCode::Esc))?,
+                    None if !matches!(app.mode, Mode::Edit | Mode::Compiling(_)) => {
+                        app.key(key(KeyCode::Esc))?
+                    }
                     _ => {}
                 }
             }
