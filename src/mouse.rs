@@ -20,6 +20,7 @@ pub enum Hit {
     Choice(usize),
     Editor(usize),
     Breakpoint(usize, usize),
+    DebugRow(usize),
     Template(usize),
     HelpLink(usize),
     Frame(usize, bool),
@@ -64,7 +65,10 @@ impl Mouse {
             ScrollUp | ScrollDown => {
                 let down = event.kind == ScrollDown;
                 match (&app.mode, hit) {
-                    (Mode::Edit, Some(Hit::Editor(i))) => {
+                    (Mode::Edit | Mode::DebugPane, Some(Hit::DebugRow(_))) => {
+                        app.inspector_key(key(if down { KeyCode::Down } else { KeyCode::Up }))?;
+                    }
+                    (Mode::Edit | Mode::DebugPane, Some(Hit::Editor(i))) => {
                         app.windows[i].text.scroll((if down { 1 } else { -1 }, 0));
                     }
                     (Mode::Edit, Some(Hit::Diagnostic)) => app.jump(if down { 1 } else { -1 })?,
@@ -95,6 +99,7 @@ impl Mouse {
                         self.drag = Some((point, app.window_rect(i), resize));
                     }
                     Some(Hit::Editor(i)) => {
+                        app.mode = Mode::Edit;
                         app.focus(i);
                         self.place(app, point, event.modifiers.contains(KeyModifiers::SHIFT));
                     }
@@ -157,6 +162,16 @@ impl Mouse {
                     Some(Hit::Command(Action::OpenMenu(_))) => {}
                     Some(Hit::Command(a)) => app.action(a)?,
                     Some(Hit::Key(k)) => app.key(key(k))?,
+                    Some(Hit::DebugRow(i)) => {
+                        let inspect = &mut app.debug.inspect;
+                        let activate = inspect.pane == crate::debug::inspect::Pane::Stack
+                            || (matches!(app.mode, Mode::DebugPane) && inspect.row == i);
+                        inspect.row = i;
+                        app.mode = Mode::DebugPane;
+                        if activate {
+                            app.inspector_key(key(KeyCode::Enter))?;
+                        }
+                    }
                     Some(Hit::Breakpoint(i, line)) => {
                         app.focus(i);
                         app.toggle_breakpoint(i, line)?;

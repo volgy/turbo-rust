@@ -121,6 +121,8 @@ struct Session {
     windows: Vec<Window>,
     #[serde(default)]
     breakpoints: crate::debug::Points,
+    #[serde(default)]
+    watches: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -204,6 +206,13 @@ impl App {
             zoom: self.zoom,
             windows,
             breakpoints: self.debug.points.clone(),
+            watches: self
+                .debug
+                .inspect
+                .watches
+                .iter()
+                .map(|w| w.name.clone())
+                .collect(),
         };
         fs::create_dir_all(dir)?;
         let mut temp = NamedTempFile::new_in(dir)?;
@@ -248,6 +257,11 @@ impl App {
         }
         self.project.release = s.release;
         self.debug.points = s.breakpoints;
+        self.debug.inspect.watches = s
+            .watches
+            .into_iter()
+            .map(crate::debug::inspect::Variable::watch)
+            .collect();
         if windows.is_empty() {
             return;
         }

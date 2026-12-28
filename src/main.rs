@@ -62,6 +62,7 @@ enum Mode {
     Help(help::Help),
     Inspect(Option<KeyEvent>),
     Screen,
+    DebugPane,
 }
 
 struct App {
@@ -264,6 +265,8 @@ impl App {
                     self.toggle_breakpoint(self.active, line)?;
                 }
             }
+            Locals | Watches | CallStack => self.inspect_pane(action),
+            AddWatch => self.mode = Mode::Prompt(AddWatch, String::new()),
             DebugLog => self.mode = Mode::Info("Debug output".into(), self.debug.output.clone(), 0),
             DebugRun | StepInto | StepOver | StepOut | RunTo | Reset => {
                 return self.debug_action(action);
@@ -422,6 +425,9 @@ impl App {
         if s.is_empty() {
             return Ok(());
         }
+        if matches!(action, AddWatch | EditWatch) {
+            return self.submit_watch(s, action == EditWatch);
+        }
         if action == New {
             let path = self.project.root.join(s);
             let name = path
@@ -486,6 +492,7 @@ impl App {
                     }
                 }
             }
+            Mode::DebugPane => return self.inspector_key(key),
             Mode::Screen => {}
             Mode::Help(mut viewer) => {
                 if viewer.key(key) {

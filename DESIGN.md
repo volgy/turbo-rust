@@ -45,9 +45,11 @@ The prototype uses Ratatui and a text area widget. It calls the installed Cargo 
 
 The [debugger](src/debug/mod.rs) launches the binary or example named in Cargo's JSON artifact message. This respects the user's target directory and works when a different module is active. Debug builds use Cargo's dev profile and leave the user's Release setting alone.
 
-The [LLDB adapter](https://lldb.llvm.org/use/lldbdap.html) communicates over [DAP on standard input and output](https://microsoft.github.io/debug-adapter-protocol/overview). A reader thread delivers events to the editor. A stop requests the top stack frame, then opens the corresponding file and highlights its source line. The debugger owns its child process until normal exit, reset or IDE shutdown.
+The [LLDB adapter](https://lldb.llvm.org/use/lldbdap.html) communicates over [DAP on standard input and output](https://microsoft.github.io/debug-adapter-protocol/overview). A reader thread delivers events to the editor. A stop requests the stack of the stopped thread, opens the top frame's source file and highlights its line. The debugger owns its child process until normal exit, reset or IDE shutdown.
 
 DAP replaces the whole set of breakpoints in a file at a time. Run to Cursor merges a temporary line with the saved set, waits for confirmation, then restores the saved set on the next stop. Only user breakpoints go into desktop state. A normal Run keeps direct terminal input available for console programs.
+
+[Turbo Pascal 5.0's Debug menu](https://bitsavers.org/pdf/borland/turbo_pascal/Turbo_Pascal_Version_5.0_Users_Guide_1989.pdf#page=174) paired Ctrl+F7 with Add Watch and Ctrl+F3 with Call Stack. Turbo Rust keeps both commands accessible from the menu because some terminals intercept modified function keys. Its [inspector](src/debug/inspect.rs) separates the selected frame from the stopped instruction. On a frame change it discards pending lookups and asks LLDB for that frame's locals and watch values. Desktop files store expressions, never runtime values or adapter handles.
 
 ## The bundled libraries
 

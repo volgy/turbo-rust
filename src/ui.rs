@@ -4,6 +4,7 @@
 use crate::{
     App, Browser, Mode,
     create::TEMPLATES,
+    debug::inspect::Pane,
     menu::{Action, MENUS},
     mouse::{Hit, Mouse},
 };
@@ -50,6 +51,10 @@ Ctrl+F8       Breakpoint        F4       Run to cursor
 F7 / F8       Into / Over       Shift+F8 Step out
 Click the left border to toggle a breakpoint.
 Esc D O       Debug output      Esc D E  Reset
+Ctrl+F7       Add watch         Ctrl+F3  Call stack
+Esc D L/W     Locals / Watches  Tab      Next pane
+Enter         Inspect           Left     Back
+Ins / F2 / Del   Add / Edit / Delete watch
 Alt+F7/F8     Previous / next compiler diagnostic
 Esc W M       Full build log    Esc R R  Run
 
@@ -141,13 +146,30 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         }
     }
     f.render_widget(Paragraph::new(Line::from(top)).style(bar()), row(area, 0));
-    let mh = if app.zoom { 0 } else { 5 };
-    app.area = Rect::new(0, 1, area.width, area.height - 7);
+    let inspecting = app.debug.paused() || matches!(app.mode, Mode::DebugPane);
+    let panel_height = if inspecting {
+        (area.height / 3).clamp(5, 10)
+    } else {
+        5
+    };
+    let mh = if app.zoom { 0 } else { panel_height };
+    app.area = Rect::new(0, 1, area.width, area.height - 2 - panel_height);
     let editor = Rect::new(0, 1, area.width, area.height - 2 - mh);
     let footer = row(area, area.height - 1);
     let mut status = Line::default();
     let editing = matches!(app.mode, Mode::Edit);
-    if editing && app.debug.active() {
+    if editing && app.debug.active() && area.width < 70 {
+        status = buttons(
+            mouse,
+            footer,
+            &[
+                (" F7", " In ", Hit::Command(Action::StepInto)),
+                (" F8", " Over ", Hit::Command(Action::StepOver)),
+                (" ^F9", " Go ", Hit::Command(Action::DebugRun)),
+                (" ^F2", " Reset", Hit::Command(Action::Reset)),
+            ],
+        );
+    } else if editing && app.debug.active() {
         status = buttons(
             mouse,
             footer,
@@ -179,7 +201,10 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
     }
     draw_windows(f, app, mouse, editor);
 
-    if !app.zoom {
+    if !app.zoom && inspecting {
+        let rect = Rect::new(0, editor.bottom(), area.width, mh);
+        draw_inspector(f, app, mouse, rect);
+    } else if !app.zoom {
         let messages = Rect::new(0, editor.bottom(), area.width, mh);
         if editing {
             mouse.register(
@@ -282,12 +307,39 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
     }
 
     // Modal dialogs obscure all editor and menu hit regions.
-    if !matches!(app.mode, Mode::Edit | Mode::Menu(..)) {
+    if !matches!(app.mode, Mode::Edit | Mode::Menu(..) | Mode::DebugPane) {
         mouse.clear();
         mouse.register(footer, Hit::Panel);
     }
     match &mut app.mode {
         Mode::Edit | Mode::Screen => {}
+        Mode::DebugPane => {
+            use KeyCode::*;
+            let short = area.width < 64;
+            let mut items = vec![
+                (" Esc", if short { " " } else { " Code " }, Hit::Key(Esc)),
+                (" Tab", if short { " " } else { " Pane " }, Hit::Key(Tab)),
+            ];
+            if app.debug.inspect.path().is_some() {
+                items.push((" ←", " Back ", Hit::Key(Left)));
+            } else if app.debug.inspect.pane == Pane::Watches {
+                items.extend([
+                    (" Ins", if short { " " } else { " Add " }, Hit::Key(Insert)),
+                    (" F2", if short { " " } else { " Edit " }, Hit::Key(F(2))),
+                    (
+                        " Del",
+                        if short { " " } else { " Remove " },
+                        Hit::Key(Delete),
+                    ),
+                ]);
+            }
+            items.push((
+                " Enter",
+                if short { " " } else { " Inspect " },
+                Hit::Key(Enter),
+            ));
+            status = buttons(mouse, footer, &items);
+        }
         Mode::Help(viewer) => status = draw_help(f, mouse, footer, viewer),
         Mode::Position(..) => {
             status = buttons(
@@ -399,9 +451,13 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                 .into();
             if let Some(sel) = selected {
                 let items = MENUS[*m].1;
-                let r = Rect::new(menu_x.min(area.width - 32), 1, 30, items.len() as u16 + 2);
+                let visible = items.len().min(area.height as usize - 4);
+                let first = (*sel + 1).saturating_sub(visible);
+                let r = Rect::new(menu_x.min(area.width - 32), 1, 30, visible as u16 + 2);
                 let inner = panel(f, mouse, r, "");
-                for (i, (a, label, shortcut, hint)) in items.iter().enumerate() {
+                for (i, (a, label, shortcut, hint)) in
+                    items.iter().enumerate().skip(first).take(visible)
+                {
                     let check = if *a == Action::Release && app.project.release {
                         "✓ "
                     } else {
@@ -422,11 +478,9 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                     } else {
                         bar()
                     };
-                    mouse.register(row(inner, inner.y + i as u16), Hit::Item(i));
-                    f.render_widget(
-                        Paragraph::new(Line::from(line)).style(style),
-                        row(inner, inner.y + i as u16),
-                    );
+                    let item_rect = row(inner, inner.y + (i - first) as u16);
+                    mouse.register(item_rect, Hit::Item(i));
+                    f.render_widget(Paragraph::new(Line::from(line)).style(style), item_rect);
                 }
             }
         }
@@ -496,10 +550,11 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
             );
         }
         Mode::Prompt(action, s) => {
-            let title = if *action == Action::New {
-                "New file • relative to workspace"
-            } else {
-                "Find"
+            let title = match action {
+                Action::New => "New file • relative to workspace",
+                Action::AddWatch => "Add watch • expression",
+                Action::EditWatch => "Edit watch • expression",
+                _ => "Find",
             };
             let r = panel(f, mouse, centered(area, 60, 5), title);
             let input = Line::from(vec![s.as_str().into(), " ".bg(WHITE)]);
@@ -548,6 +603,148 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         Paragraph::new(status).style(bar()),
         row(area, area.height - 1),
     );
+}
+
+fn draw_inspector(f: &mut Frame, app: &App, mouse: &mut Mouse, r: Rect) {
+    use Action::*;
+    let inspector = &app.debug.inspect;
+    let focused = matches!(app.mode, Mode::DebugPane);
+    let accepts = focused || matches!(app.mode, Mode::Edit);
+    let mut block = Block::bordered().style(colors(CYAN, BLUE));
+    if focused {
+        block = block.border_type(BorderType::Double);
+    }
+    let inner = block.inner(r);
+    f.render_widget(block, r);
+    let mut x = inner.x;
+    for (text, action, selected) in [
+        (" Locals ", Locals, inspector.pane == Pane::Locals),
+        (" Watches ", Watches, inspector.pane == Pane::Watches),
+        (" Stack ", CallStack, inspector.pane == Pane::Stack),
+        (" + ", AddWatch, false),
+        (" Output ", DebugLog, false),
+    ] {
+        let text = if inner.width < 40 { text.trim() } else { text };
+        let rect = Rect::new(x, r.y, text.len() as u16, 1);
+        if accepts {
+            mouse.register(rect, Hit::Command(action));
+        }
+        f.render_widget(
+            Paragraph::new(text).style(if selected {
+                colors(BLACK, CYAN)
+            } else {
+                colors(WHITE, BLUE)
+            }),
+            rect,
+        );
+        x = rect.right() + 1;
+    }
+    let label = if let Some(frame) = inspector.frame() {
+        let file = frame
+            .source
+            .as_ref()
+            .map_or("source unavailable".into(), |loc| {
+                let path = loc
+                    .path
+                    .strip_prefix(&app.project.root)
+                    .unwrap_or(&loc.path);
+                if inner.width < 50 {
+                    format!(
+                        "{}:{}",
+                        path.file_name().unwrap_or_default().to_string_lossy(),
+                        loc.line
+                    )
+                } else {
+                    format!("{}:{}", path.display(), loc.line)
+                }
+            });
+        format!(" #{}  {}   {}", inspector.selected, frame.name, file)
+    } else if app.debug.active() {
+        format!(" {}", app.report.status)
+    } else {
+        " Watches refresh at each stop".into()
+    };
+    let title = if let Some(path) = inspector.path() {
+        format!(" {path}   ← Back")
+    } else {
+        label
+    };
+    f.render_widget(
+        Paragraph::new(title).style(colors(GOLD, BLUE)),
+        row(inner, inner.y),
+    );
+    let height = inner.height as usize - 1;
+    let count = inspector.count();
+    if count == 0 {
+        f.render_widget(
+            Paragraph::new(format!(" {}", inspector.empty_message())).style(colors(SILVER, BLUE)),
+            row(inner, inner.y + 1),
+        );
+    }
+    let start = inspector
+        .row
+        .saturating_sub(height / 2)
+        .min(count.saturating_sub(height));
+    for i in start..count.min(start + height) {
+        let rect = row(inner, inner.y + 1 + (i - start) as u16);
+        let highlighted = focused && i == inspector.row;
+        let style = if highlighted {
+            colors(BLACK, TEAL)
+        } else {
+            colors(WHITE, BLUE)
+        };
+        let accent = if highlighted { BLACK } else { CYAN };
+        let line = if inspector.pane == Pane::Stack {
+            let frame = &inspector.frames[i];
+            let marker = if i == inspector.selected { "►" } else { " " };
+            let source = frame
+                .source
+                .as_ref()
+                .map(|loc| {
+                    format!(
+                        "{}:{}",
+                        loc.path.file_name().unwrap_or_default().to_string_lossy(),
+                        loc.line
+                    )
+                })
+                .unwrap_or_default();
+            Line::from(vec![
+                format!("{marker}{i:>2}  ").fg(accent),
+                frame.name.as_str().into(),
+                format!("  {source}").fg(accent),
+            ])
+        } else {
+            let v = &inspector.values()[i];
+            let marker = if v.expandable() { "▸" } else { " " };
+            let text = if v.value.is_empty() { "—" } else { &v.value };
+            let color = if highlighted {
+                BLACK
+            } else if v.error {
+                Color::LightRed
+            } else {
+                GOLD
+            };
+            Line::from(vec![
+                format!("{marker} {} = ", v.name).into(),
+                text.fg(color),
+                format!("   {}", v.ty).fg(accent),
+            ])
+        };
+        f.render_widget(Paragraph::new(line).style(style), rect);
+        if accepts {
+            mouse.register(rect, Hit::DebugRow(i));
+        }
+    }
+    if count > height {
+        let pos = format!(" {}/{} ", inspector.row + 1, count);
+        let rect = Rect::new(
+            r.right() - pos.len() as u16 - 2,
+            r.bottom() - 1,
+            pos.len() as u16,
+            1,
+        );
+        f.render_widget(Paragraph::new(pos).style(colors(CYAN, BLUE)), rect);
+    }
 }
 
 fn draw_help(
@@ -670,7 +867,7 @@ fn draw_help(
 }
 
 fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) {
-    let editing = matches!(app.mode, Mode::Edit);
+    let editing = matches!(app.mode, Mode::Edit | Mode::DebugPane);
     let pattern = "░".repeat(desktop.width as usize);
     f.render_widget(
         Paragraph::new(vec![Line::from(pattern); desktop.height as usize])
@@ -772,6 +969,12 @@ fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) 
             highlight(f, inner);
             let points = app.debug.points.get(&w.path);
             let pc = app.debug.location.as_ref().filter(|p| p.path == w.path);
+            let caller = app
+                .debug
+                .inspect
+                .frame()
+                .and_then(|frame| frame.source.as_ref())
+                .filter(|p| app.debug.inspect.selected != 0 && p.path == w.path);
             let top = w.text.scroll_offset().0 as usize;
             for y in inner.y..inner.bottom() {
                 let line = top + (y - inner.y) as usize + 1;
@@ -783,16 +986,30 @@ fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) 
                 }
                 let stop = pc.is_some_and(|p| p.line == line);
                 let marked = points.is_some_and(|set| set.contains(&line));
-                if marked || stop {
+                let selected = caller.is_some_and(|p| p.line == line);
+                if marked || stop || selected {
                     let buf = f.buffer_mut();
                     buf[(r.x, y)]
-                        .set_symbol(if stop { "▶" } else { "●" })
+                        .set_symbol(if stop {
+                            "▶"
+                        } else if selected {
+                            "◆"
+                        } else {
+                            "●"
+                        })
                         .set_fg(if marked { GOLD } else { BLACK })
                         .set_bg(if marked { RED } else { CYAN });
                     for x in inner.x..inner.right() {
                         let cell = &mut buf[(x, y)];
                         if cell.bg == BLUE {
-                            cell.set_bg(if stop { CYAN } else { RED }).set_fg(if stop {
+                            cell.set_bg(if stop {
+                                CYAN
+                            } else if selected {
+                                GOLD
+                            } else {
+                                RED
+                            })
+                            .set_fg(if stop || selected {
                                 BLACK
                             } else {
                                 WHITE

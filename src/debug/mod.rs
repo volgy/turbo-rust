@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 mod dap;
+pub mod inspect;
 use crate::{
     App, Mode,
     menu::Action::{self, *},
     project,
 };
+use inspect::{Frame, Inspector};
 use ratatui_textarea::CursorMove;
 use serde_json::{Value, json};
 use std::{
@@ -33,6 +35,7 @@ enum Start {
 #[derive(Default)]
 pub struct Debugger {
     pub points: Points,
+    pub inspect: Inspector,
     pub location: Option<Location>,
     pub output: String,
     pending: Option<Start>,
@@ -222,22 +225,14 @@ impl Session {
                 }
                 self.trace = Some(self.client.request(
                     "stackTrace",
-                    json!({"threadId":id,"startFrame":0,"levels":1}),
+                    json!({"threadId":id,"startFrame":0,"levels":64}),
                 )?);
             }
             "stackTrace" if self.trace == packet["request_seq"].as_u64() => {
                 self.trace = None;
-                let frame = &body["stackFrames"][0];
-                let name = frame["name"].as_str().unwrap_or("unknown frame");
-                let line = frame["line"].as_u64().unwrap_or(0) as usize;
-                let location = frame["source"]["path"]
-                    .as_str()
-                    .filter(|_| line > 0)
-                    .and_then(|p| self.root.join(p).canonicalize().ok())
-                    .map(|path| Location { path, line });
                 return Ok(Update::Stopped(
-                    location,
-                    format!("{} • {name}", self.reason),
+                    Frame::parse(body, &self.root),
+                    self.reason.clone(),
                 ));
             }
             "exited" => self.exit = body["exitCode"].as_i64(),
@@ -252,7 +247,7 @@ enum Update {
     None,
     Running,
     Rejected(String),
-    Stopped(Option<Location>, String),
+    Stopped(Vec<Frame>, String),
     Done(Option<i64>),
 }
 
@@ -280,6 +275,7 @@ impl Debugger {
     }
 
     pub fn reset(&mut self) {
+        self.inspect.clear_stop();
         self.pending = None;
         self.session = None;
         self.location = None;
@@ -347,6 +343,7 @@ impl App {
             if action == RunTo {
                 self.report.status = "Setting temporary breakpoint ...".into();
             } else {
+                self.debug.inspect.clear_stop();
                 self.debug.location = None;
                 self.debug.focus_stop = false;
                 self.report.status = "Running".into();
@@ -441,9 +438,17 @@ impl App {
             let Some(msg) = session.client.next()? else {
                 break;
             };
+            if matches!(
+                msg["command"].as_str(),
+                Some("scopes" | "variables" | "evaluate")
+            ) {
+                self.debug.inspect.receive(&mut session.client, &msg)?;
+                continue;
+            }
             match session.handle(msg, &self.debug.points, &mut self.debug.output)? {
                 Update::None => {}
                 Update::Running => {
+                    self.debug.inspect.clear_stop();
                     self.debug.location = None;
                     self.debug.focus_stop = false;
                     self.report.status = "Running".into();
@@ -452,8 +457,15 @@ impl App {
                     self.report.status = "Paused • No executable code at cursor".into();
                     self.mode = Mode::Info("Run to cursor".into(), message, 0);
                 }
-                Update::Stopped(location, detail) => {
-                    self.report.status = format!("Paused • {detail}");
+                Update::Stopped(frames, reason) => {
+                    self.debug.inspect.frames = frames;
+                    self.debug.inspect.select(&mut session.client, 0)?;
+                    let top = self.debug.inspect.frame();
+                    let location = top.and_then(|f| f.source.clone());
+                    self.report.status = format!(
+                        "Paused • {reason} • {}",
+                        top.map_or("unknown", |f| f.name.as_str())
+                    );
                     self.debug.focus_stop = location.is_some();
                     if location.is_none() {
                         self.report.status =
@@ -471,18 +483,23 @@ impl App {
                 }
             }
         }
-        if self.debug.focus_stop && matches!(self.mode, Mode::Edit) {
+        if self.debug.focus_stop && matches!(self.mode, Mode::Edit | Mode::DebugPane) {
             self.debug.focus_stop = false;
             let at = self.debug.location.as_ref().unwrap().clone();
-            self.open(&at.path)?;
-            self.zoom = false;
-            let text = &mut self.windows[self.active].text;
-            text.cancel_selection();
-            text.move_cursor(CursorMove::Jump(
-                at.line.saturating_sub(1).min(u16::MAX as usize) as u16,
-                0,
-            ));
+            self.goto_debug_line(&at)?;
         }
+        Ok(())
+    }
+
+    fn goto_debug_line(&mut self, at: &Location) -> io::Result<()> {
+        self.open(&at.path)?;
+        self.zoom = false;
+        let text = &mut self.windows[self.active].text;
+        text.cancel_selection();
+        text.move_cursor(CursorMove::Jump(
+            at.line.saturating_sub(1).min(u16::MAX as usize) as u16,
+            0,
+        ));
         Ok(())
     }
 }
@@ -589,15 +606,56 @@ mod tests {
             "pub fn double(x: i32) -> i32 {\n    let n = x * 2;\n    n\n}\n",
         )?;
         let mut app = App::new(&root)?;
+        app.submit_watch("a + 3".into(), false)?;
+        app.submit_watch("not_in_scope_here".into(), false)?;
         app.toggle_breakpoint(0, 4)?;
         app.action(DebugRun)?;
         app.report = app.job.take().unwrap().join().unwrap()?;
         app.start_debugger()?;
         wait_for(&mut app, |a| a.debug.location.is_some())?;
         assert_eq!(app.windows[app.active].text.cursor().0, 3);
+        wait_for(&mut app, |a| {
+            a.debug.inspect.watches[1].error
+                && a.debug.inspect.watches[0].value == "8"
+                && a.debug
+                    .inspect
+                    .locals
+                    .iter()
+                    .any(|v| v.name == "a" && v.value == "5")
+        })?;
         app.action(StepInto)?;
+        assert!(
+            app.debug.inspect.locals.is_empty() && app.debug.inspect.watches[0].value.is_empty()
+        );
         wait_for(&mut app, |a| a.debug.location.is_some())?;
         assert!(app.windows[app.active].path.ends_with("math.rs"));
+        wait_for(&mut app, |a| {
+            a.debug
+                .inspect
+                .locals
+                .iter()
+                .any(|v| v.name == "x" && v.value == "5")
+        })?;
+        app.action(CallStack)?;
+        app.key(KeyEvent::new(Down, Mod::NONE))?;
+        app.key(KeyEvent::new(Enter, Mod::NONE))?;
+        assert!(app.windows[app.active].path.ends_with("main.rs"));
+        assert!(
+            app.debug
+                .location
+                .as_ref()
+                .unwrap()
+                .path
+                .ends_with("math.rs")
+        );
+        wait_for(&mut app, |a| {
+            a.debug.inspect.watches[0].value == "8"
+                && a.debug
+                    .inspect
+                    .locals
+                    .iter()
+                    .any(|v| v.name == "a" && v.value == "5")
+        })?;
         app.action(StepOut)?;
         wait_for(&mut app, |a| a.debug.location.is_some())?;
         assert!(app.windows[app.active].path.ends_with("main.rs"));
