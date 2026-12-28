@@ -88,6 +88,8 @@ In a Rust file, type `fn main() {}`, move between the braces and press **Enter**
 
 Put the cursor on a delimiter or just after it to highlight its partner. **Ctrl+]** or **Esc S M** jumps to the other end. Some terminals send the same code for **Ctrl+5**. Delimiters in comments, character literals and strings are ignored.
 
+Right-click in the editor, press **Alt+F10** or use **Esc E L** for the local menu. **Esc S G** goes to a line by number. **Esc S O** opens a quoted path relative to the current file or looks for a module declared with `mod name;`. This shortcut works without a language server. Use **Esc H A** for the About dialog.
+
 ## Follow a Rust symbol
 
 Open `cargo run -- examples/steps.rs` and put the cursor on `double` in the line starting with `let first`.
@@ -154,6 +156,9 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 | Tile / cascade | Shift+F5 / menu | Esc W T / Esc W A |
 | Size/Move | Ctrl+F5 | Esc W S |
 | Find / repeat | Ctrl+F / Ctrl+L | Esc S F / Esc S A |
+| Local editor menu | Alt+F10 or right-click | Esc E L |
+| Go to line number | | Esc S G |
+| Open at cursor | Ctrl+Enter | Esc S O |
 | Match bracket | Ctrl+] | Esc S M |
 | Definition / references | F12 / Shift+F12 | Esc S D / Esc S R |
 | Previous source location | Ctrl+F12 | Esc S B |

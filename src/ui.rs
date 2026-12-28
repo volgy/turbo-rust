@@ -33,6 +33,8 @@ Esc F P       New project       Esc P O  Open project
 Esc P R       Recent projects   Esc P M  Manifest
 Esc W T/A     Tile / Cascade    Esc W S  Size/Move
 Drag title to move, lower-right corner to resize.
+Alt+F10       Local menu        Right-click or Esc E L
+Esc S G       Go to line        Esc S O  Open at cursor
 F2   Save     F3   Open     F5   Zoom     F6   Next
 Alt+1..9      Switch window     Alt+F5  User screen
 Alt+F3        Close window      Alt+X / Ctrl+Q  Exit
@@ -118,6 +120,27 @@ fn buttons(
         spans.extend([key, label.into()]);
     }
     Line::from(spans)
+}
+
+fn dialog_button(
+    f: &mut Frame,
+    mouse: &mut Mouse,
+    x: u16,
+    y: u16,
+    label: &str,
+    key: KeyCode,
+    default: bool,
+) {
+    let r = Rect::new(x, y, 10, 1);
+    mouse.register(r, Hit::Key(key));
+    let shadow = Rect::new(x + 1, y + 1, 10, 1);
+    f.render_widget(Paragraph::new("▀▀▀▀▀▀▀▀▀▀").style(bar()), shadow);
+    let style = if default {
+        colors(WHITE, Color::Rgb(0, 128, 0))
+    } else {
+        colors(BLACK, TEAL)
+    };
+    f.render_widget(Paragraph::new(label).centered().style(style), r);
 }
 
 pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
@@ -544,6 +567,75 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                 }
             }
         }
+        Mode::Local(at, selected) => {
+            let (at, selected) = (*at, *selected);
+            let w = &app.windows[app.active];
+            let pos = w.text.screen_cursor();
+            let (top, left) = w.text.scroll_offset();
+            let bounds = if app.zoom {
+                editor
+            } else {
+                app.window_rect(app.active)
+            };
+            let cursor = Position::new(
+                bounds.x
+                    + 1
+                    + pos
+                        .col
+                        .saturating_sub(left as usize)
+                        .min(bounds.width as usize - 2) as u16,
+                bounds.y
+                    + 1
+                    + pos
+                        .row
+                        .saturating_sub(top as usize)
+                        .min(bounds.height as usize - 2) as u16,
+            );
+            let point = at.unwrap_or(cursor);
+            let height = crate::menu::LOCAL.len() as u16 + 2;
+            let r = Rect::new(
+                point.x.min(area.width - 28),
+                point.y.min(area.height - height - 1),
+                26,
+                height,
+            );
+            let inner = panel(f, mouse, r, "");
+            for (i, (_, label)) in crate::menu::LOCAL.iter().enumerate() {
+                let line = row(inner, inner.y + i as u16);
+                mouse.register(line, Hit::Choice(i));
+                let style = if i == selected { bar().bg(TEAL) } else { bar() };
+                f.render_widget(Paragraph::new(Line::from(hot(label))).style(style), line);
+            }
+            status = list_controls(mouse, footer);
+        }
+        Mode::About => {
+            let inner = panel(f, mouse, centered(area, 48, 10), "About");
+            let graphic = vec![
+                Line::from(" ▄ ▄██████▄ ▄ ").fg(Color::LightRed),
+                Line::from(" ▀█▀█ ▄▄ █▀█▀ ").fg(Color::LightRed),
+                Line::from(" ▀  ▀▀▀▀▀▀  ▀ ").fg(Color::LightRed),
+                Line::from(concat!("Turbo Rust  ", env!("CARGO_PKG_VERSION")))
+                    .fg(GOLD)
+                    .bold(),
+                Line::from("A Rust IDE for the terminal").fg(WHITE),
+            ];
+            f.render_widget(
+                Paragraph::new(graphic)
+                    .centered()
+                    .style(colors(WHITE, BLUE)),
+                Rect { height: 5, ..inner },
+            );
+            dialog_button(
+                f,
+                mouse,
+                inner.x + inner.width / 2 - 5,
+                inner.y + 6,
+                "OK",
+                KeyCode::Enter,
+                true,
+            );
+            status = " Enter or Esc to close".into();
+        }
         Mode::Lookup(..) => {
             let inner = panel(f, mouse, centered(area, 38, 3), "rust-analyzer");
             f.render_widget(Paragraph::new("Looking up symbol...").style(bar()), inner);
@@ -626,11 +718,15 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         Mode::Prompt(action, s) => {
             let title = match action {
                 Action::New => "New file • relative to workspace",
+                Action::GoLine => "Go to line number",
                 Action::AddWatch => "Add watch • expression",
                 Action::EditWatch => "Edit watch • expression",
                 _ => "Find",
             };
-            let r = panel(f, mouse, centered(area, 60, 5), title);
+            let r = panel(f, mouse, centered(area, 60, 7), title);
+            let x = r.x + r.width / 2 - 12;
+            dialog_button(f, mouse, x, r.y + 3, "OK", KeyCode::Enter, true);
+            dialog_button(f, mouse, x + 13, r.y + 3, "Cancel", KeyCode::Esc, false);
             let input = Line::from(vec![s.as_str().into(), " ".bg(WHITE)]);
             let scroll = input.width().saturating_sub(r.width as usize);
             f.render_widget(

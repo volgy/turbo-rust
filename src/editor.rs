@@ -88,6 +88,49 @@ impl Editor {
         Ok(())
     }
 
+    pub fn file_at_cursor(&self) -> io::Result<PathBuf> {
+        use regex::Regex;
+        use std::sync::LazyLock;
+        static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""([^"\n]+)""#).unwrap());
+        static MODULE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"\bmod\s+(?:r#)?([\p{XID_Start}_]\p{XID_Continue}*)\s*;").unwrap()
+        });
+        let pos = self.text.cursor();
+        let line = &self.text.lines()[pos.0];
+        let byte = line
+            .char_indices()
+            .nth(pos.1)
+            .map_or(line.len(), |(i, _)| i);
+        let parent = self.path.parent().unwrap();
+        for caps in QUOTED.captures_iter(line) {
+            if caps.get(0).unwrap().range().contains(&byte) {
+                return Ok(parent.join(&caps[1]));
+            }
+        }
+        for caps in MODULE.captures_iter(line) {
+            if caps.get(0).unwrap().range().contains(&byte) {
+                let stem = self.path.file_stem().unwrap_or_default();
+                let nested = parent.join(stem);
+                let dirs = if matches!(stem.to_str(), Some("main" | "lib" | "mod")) {
+                    [parent, nested.as_path()]
+                } else {
+                    [nested.as_path(), parent]
+                };
+                for dir in dirs {
+                    let path = dir.join(&caps[1]);
+                    for file in [path.with_extension("rs"), path.join("mod.rs")] {
+                        if file.is_file() {
+                            return Ok(file);
+                        }
+                    }
+                }
+            }
+        }
+        Err(io::Error::other(
+            "Place the cursor on a quoted path or a mod declaration",
+        ))
+    }
+
     pub fn newline(&mut self) {
         let pos = self.text.cursor();
         let line = &self.text.lines()[pos.0];
@@ -147,6 +190,25 @@ mod tests {
         let mut w = Editor::new("demo.rs".into(), Some(source.into()));
         w.text.move_cursor(CursorMove::End);
         w
+    }
+
+    #[test]
+    fn open_at_cursor_handles_nested_modules_and_quoted_paths() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::create_dir_all(root.join("math/vector"))?;
+        fs::write(root.join("math/vector/mod.rs"), "")?;
+        let mut w = Editor::new(
+            root.join("math.rs"),
+            Some("pub mod vector;\nlet π = include_str!(\"a file.txt\");".into()),
+        );
+        w.text.move_cursor(CursorMove::Jump(0, 9));
+        assert_eq!(w.file_at_cursor()?, root.join("math/vector/mod.rs"));
+        w.text.move_cursor(CursorMove::Jump(1, 25));
+        assert_eq!(w.file_at_cursor()?, root.join("a file.txt"));
+        w.text.move_cursor(CursorMove::Jump(1, 0));
+        assert!(w.file_at_cursor().is_err());
+        Ok(())
     }
 
     #[test]

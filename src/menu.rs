@@ -19,6 +19,10 @@ pub enum Action {
     Paste,
     Find,
     Again,
+    GoLine,
+    OpenAtCursor,
+    LocalMenu,
+    About,
     Definition,
     References,
     Back,
@@ -64,6 +68,17 @@ pub enum Action {
 use Action::*;
 
 pub type Item = (Action, &'static str, &'static str, &'static str);
+pub const LOCAL: &[(Action, &str)] = &[
+    (Undo, "Undo"),
+    (Cut, "Cu&t"),
+    (Copy, "Copy"),
+    (Paste, "Paste"),
+    (OpenAtCursor, "Open file at cursor"),
+    (GoLine, "Go to line number..."),
+    (Breakpoint, "Breakpoint"),
+    (Help, "Help"),
+];
+
 pub const MENUS: &[(&str, &[Item])] = &[
     (
         "File",
@@ -93,6 +108,12 @@ pub const MENUS: &[(&str, &[Item])] = &[
             ),
             (Copy, "Copy", "Ctrl+Ins", "Copy selected text"),
             (Paste, "Paste", "Shift+Ins", "Insert the IDE clipboard"),
+            (
+                LocalMenu,
+                "Local menu",
+                "Alt+F10",
+                "Open the editor menu at the cursor",
+            ),
         ],
     ),
     (
@@ -105,6 +126,18 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 "Find literal text in the active window",
             ),
             (Again, "Search &Again", "Ctrl+L", "Repeat the last search"),
+            (
+                GoLine,
+                "Go to line number...",
+                "",
+                "Move to a line in this window",
+            ),
+            (
+                OpenAtCursor,
+                "Open at cursor",
+                "Ctrl+Ent",
+                "Open a quoted file or Rust module",
+            ),
             (
                 Definition,
                 "Definition",
@@ -306,6 +339,7 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 "Search the Rust, BGI and Crt reference",
             ),
             (Keys, "Keys...", "", "Show Turbo Rust keyboard help"),
+            (About, "About...", "", "About Turbo Rust"),
             (
                 InspectKey,
                 "Inspect key...",
@@ -358,6 +392,8 @@ fn binding(code: KeyCode, modifiers: Mod) -> Option<Action> {
     Some(match (code, modifiers) {
         (F(1), Mod::NONE | Mod::CONTROL) => Help,
         (F(1), Mod::SHIFT) => HelpIndex,
+        (F(10), Mod::ALT) => LocalMenu,
+        (Enter, Mod::CONTROL) => OpenAtCursor,
         (F(12), Mod::NONE) => Definition,
         (F(12), Mod::SHIFT) => References,
         (F(12), Mod::CONTROL) => Back,

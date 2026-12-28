@@ -52,6 +52,8 @@ enum Browser {
 enum Mode {
     Edit,
     Menu(usize, Option<usize>),
+    Local(Option<ratatui::layout::Position>, usize),
+    About,
     Browse(Vec<PathBuf>, usize, Browser),
     Recent(Vec<PathBuf>, usize),
     Lookup(Action, std::time::Instant),
@@ -269,6 +271,13 @@ impl App {
         }
         let current = self.windows.get_mut(self.active);
         match action {
+            LocalMenu if current.is_some() => self.mode = Mode::Local(None, 0),
+            About => self.mode = Mode::About,
+            OpenAtCursor if current.is_some() => {
+                let path = current.unwrap().file_at_cursor()?;
+                self.open(&path)?;
+            }
+            GoLine if current.is_some() => self.mode = Mode::Prompt(GoLine, String::new()),
             Definition | References => self.lookup(action)?,
             Back => {
                 let Some(last) = self.history.pop() else {
@@ -446,7 +455,19 @@ impl App {
         if matches!(action, AddWatch | EditWatch) {
             return self.submit_watch(s, action == EditWatch);
         }
-        if action == New {
+        if action == GoLine {
+            if let Some(w) = self.windows.get_mut(self.active) {
+                let max = w.text.lines().len().min(u16::MAX as usize + 1);
+                let line = s
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=max).contains(n))
+                    .ok_or_else(|| io::Error::other(format!("Enter a line from 1 to {max}")))?;
+                w.text.cancel_selection();
+                w.text.move_cursor(CursorMove::Jump((line - 1) as u16, 0));
+            }
+        } else if action == New {
             let path = self.project.root.join(s);
             let name = path
                 .file_name()
@@ -521,6 +542,26 @@ impl App {
                 if key.code != Esc {
                     self.mode = Mode::Inspect(Some(key));
                 }
+            }
+            Mode::About => {}
+            Mode::Local(at, i) => {
+                let n = menu::LOCAL.len();
+                let selected = match key.code {
+                    Esc | F(10) => return Ok(()),
+                    Enter => return self.action(menu::LOCAL[i].0),
+                    Up => (i + n - 1) % n,
+                    Down => (i + 1) % n,
+                    _ => {
+                        if let Some((action, _)) = menu::LOCAL
+                            .iter()
+                            .find(|(_, label)| mnemonic(label) == letter)
+                        {
+                            return self.action(*action);
+                        }
+                        navigate(key, i, n)
+                    }
+                };
+                self.mode = Mode::Local(at, selected);
             }
             Mode::Menu(m, item) => {
                 let items = MENUS[m].1;
@@ -839,7 +880,7 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
                 }
                 let input = event::read()?;
                 if matches!(input, Event::Mouse(m) if m.kind == MouseEventKind::Moved)
-                    && !matches!(app.mode, Mode::Menu(_, Some(_)))
+                    && !matches!(app.mode, Mode::Menu(_, Some(_)) | Mode::Local(..))
                 {
                     continue;
                 }
@@ -898,6 +939,22 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn local_menu_go_to_line_is_one_based_and_read_only() -> io::Result<()> {
+        let tmp = tempdir()?;
+        let path = tmp.path().join("menu.rs");
+        fs::write(&path, "one\ntwo\nthree")?;
+        let mut app = App::new(&path)?;
+        for key in [Esc, Char('e'), Char('l'), Char('g'), Char('3'), Enter] {
+            app.key(KeyEvent::new(key, KeyModifiers::NONE))?;
+        }
+        assert_eq!(app.windows[0].text.cursor(), (2, 0));
+        assert!(app.submit(GoLine, "0".into()).is_err());
+        assert!(app.submit(GoLine, "4".into()).is_err());
+        assert!(!app.windows[0].dirty);
+        Ok(())
+    }
 
     #[test]
     fn preserves_crlf_and_refuses_external_changes() -> io::Result<()> {

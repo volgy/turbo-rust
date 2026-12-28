@@ -18,6 +18,8 @@ Turbo Rust makes topic lookup available on plain F1 and provides Left for going 
 
 For semantic navigation the [Search menu](src/navigation.rs) starts a local rust-analyzer on the first lookup. The IDE waits for the [server status notification](https://rust-analyzer.github.io/book/contributing/lsp-extensions.html#server-status) before querying a new workspace. It synchronizes buffers at lookup time and converts between editor columns and UTF-16 offsets. Definition jumps and selected references share a per-workspace history of up to 100 positions. Switching projects drops both history and server.
 
+The original [Turbo C++ 3.0 compilation status box](https://thelp.zdrojak.dev/?file=Borland+Turbo+C+3.0%2Ftchelp.json.gz&topic=456) reported line counts and available memory. Cargo provides different information. Turbo Rust shows built and cached artifacts, source diagnostics and elapsed time. A successful Make waits for a key. An error goes directly to the offending line.
+
 ## Editing Rust
 
 The [syntax cache](src/syntax.rs) uses Rust’s lexer to color the whole buffer and pair delimiters. It tracks both character positions for editing and terminal cells for drawing. An edit invalidates the cache. Scrolling and moving the cursor reuse it. The same pairs drive the matching-bracket command and the indentation inserted between empty delimiters. These features work without a language server.

@@ -74,6 +74,7 @@ impl Mouse {
                     (Mode::Edit, Some(Hit::Diagnostic)) => app.jump(if down { 1 } else { -1 })?,
                     (
                         Mode::Browse(..)
+                        | Mode::Local(..)
                         | Mode::Recent(..)
                         | Mode::Locations(..)
                         | Mode::Choose(_)
@@ -86,6 +87,18 @@ impl Mouse {
                         app.key(key(if down { KeyCode::Down } else { KeyCode::Up }))?;
                     }
                     _ => {}
+                }
+            }
+            Down(MouseButton::Right) => {
+                if let Some(Hit::Editor(i)) = hit
+                    && matches!(app.mode, Mode::Edit)
+                {
+                    self.cancel_drag();
+                    app.focus(i);
+                    if !app.windows[i].text.is_selecting() {
+                        self.place(app, point, false);
+                    }
+                    app.mode = Mode::Local(Some(point), 0);
                 }
             }
             Down(Left) => {
@@ -130,6 +143,11 @@ impl Mouse {
                 self.place(app, point, true)
             }
             Drag(Left) | Moved => {
+                if let Mode::Local(_, i) = &mut app.mode
+                    && let Some(Hit::Choice(row)) = hit
+                {
+                    *i = row;
+                }
                 if let Mode::Menu(m, Some(item)) = &mut app.mode {
                     match hit {
                         Some(Hit::Command(Action::OpenMenu(i))) if i != *m => {
@@ -191,6 +209,7 @@ impl Mouse {
                     }
                     Some(Hit::Choice(i)) => {
                         if let Mode::Browse(_, index, _)
+                        | Mode::Local(_, index)
                         | Mode::Recent(_, index)
                         | Mode::Locations(_, _, index)
                         | Mode::Choose(index) = &mut app.mode

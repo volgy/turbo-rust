@@ -11,15 +11,19 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 
 ## Classic desktop
 
-- [ ] Raised dialog buttons, default actions, history lists and draggable dialogs.
-- [ ] Local menus on right-click and Alt+F10, plus functional scrollbars.
-- [ ] About dialog and customizable DOS colors.
+- [x] Raised OK and Cancel buttons in text prompts.
+- [ ] Tab focus, input history lists and draggable dialogs.
+- [x] Editor local menu on right-click and Alt+F10.
+- [ ] Functional scrollbars.
+- [x] About dialog.
+- [ ] Customizable DOS colors.
 - [x] Compile window showing real progress and results.
 - [ ] Options dialogs for the editor, mouse, directories and compiler settings with meaningful Rust equivalents.
 
 ## Editor
 
-- [ ] Go to line, Find and Replace, and open file at cursor.
+- [x] Go to line and open file at cursor.
+- [ ] Find and Replace dialog.
 - [ ] Reopen recent files at the bottom of File.
 - [ ] Insert/overwrite indicator, place markers and persistent blocks.
 - [ ] Optional original two-key commands without breaking terminal shortcuts.
