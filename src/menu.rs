@@ -22,6 +22,7 @@ pub enum Action {
     Definition,
     References,
     Back,
+    MatchBracket,
     PrevError,
     NextError,
     Run,
@@ -121,6 +122,12 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 "Back",
                 "Ctrl+F12",
                 "Return to the previous source location",
+            ),
+            (
+                MatchBracket,
+                "Match bracket",
+                "Ctrl+]",
+                "Jump between paired brackets, braces or parentheses",
             ),
             (
                 PrevError,
@@ -388,6 +395,8 @@ fn binding(code: KeyCode, modifiers: Mod) -> Option<Action> {
         (Char('c'), Mod::CONTROL) | (Insert, Mod::CONTROL) => Copy,
         (Char('v'), Mod::CONTROL) => Paste,
         (Insert, Mod::SHIFT) => Paste,
+        // Legacy terminals send 0x1d for Ctrl+], which Crossterm decodes as Ctrl+5.
+        (Char(']' | '5'), Mod::CONTROL) => MatchBracket,
         (Char('f'), Mod::CONTROL) => Find,
         (Char('l'), Mod::CONTROL) => Again,
         _ => return None,
@@ -418,6 +427,17 @@ pub fn describe(key: KeyEvent) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_bracket_accepts_legacy_and_extended_keys() {
+        for ch in [']', '5'] {
+            assert_eq!(
+                shortcut(KeyEvent::new(Char(ch), Mod::CONTROL), false),
+                Some(MatchBracket)
+            );
+            assert_eq!(shortcut(KeyEvent::new(Char(ch), Mod::NONE), false), None);
+        }
+    }
 
     #[test]
     fn esc_prefix_covers_the_alt_shortcuts() {

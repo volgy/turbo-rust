@@ -18,6 +18,10 @@ Turbo Rust makes topic lookup available on plain F1 and provides Left for going 
 
 For semantic navigation the [Search menu](src/navigation.rs) starts a local rust-analyzer on the first lookup. The IDE waits for the [server status notification](https://rust-analyzer.github.io/book/contributing/lsp-extensions.html#server-status) before querying a new workspace. It synchronizes buffers at lookup time and converts between editor columns and UTF-16 offsets. Definition jumps and selected references share a per-workspace history of up to 100 positions. Switching projects drops both history and server.
 
+## Editing Rust
+
+The [syntax cache](src/syntax.rs) uses Rust’s lexer to color the whole buffer and pair delimiters. It tracks both character positions for editing and terminal cells for drawing. An edit invalidates the cache. Scrolling and moving the cursor reuse it. The same pairs drive the matching-bracket command and the indentation inserted between empty delimiters. These features work without a language server.
+
 ## Files, directories and Make
 
 Turbo C++ could start with a single source file or a project. A lone `.PRJ` in the current directory could be picked up automatically. Opening a project changed the DOS working directory, which made relative paths portable but fragile if you changed directories again. File browsing, project membership and the layout of editor windows were distinct concerns. [Startup options](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=39) and [configuration and project files, pp. 33–35](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=52)

@@ -11,6 +11,7 @@ mod mouse;
 mod navigation;
 mod project;
 mod stdio;
+mod syntax;
 mod ui;
 
 use create::{Setup, TEMPLATES, Template};
@@ -408,24 +409,24 @@ impl App {
             }
             _ => {
                 let Some(w) = current else { return Ok(()) };
-                let text = &mut w.text;
                 match action {
                     Save => w.save()?,
-                    Undo => w.dirty |= text.undo(),
-                    Redo => w.dirty |= text.redo(),
-                    Cut | Copy if text.is_selecting() => {
+                    Undo => w.edit(|text| text.undo()),
+                    Redo => w.edit(|text| text.redo()),
+                    Cut | Copy if w.text.is_selecting() => {
                         if action == Cut {
-                            w.dirty |= text.cut();
+                            w.edit(|text| text.cut());
                         } else {
-                            text.copy();
+                            w.text.copy();
                         }
-                        self.clipboard = text.yank_text();
+                        self.clipboard = w.text.yank_text();
                     }
                     Paste if !self.clipboard.is_empty() => {
-                        w.dirty |= text.insert_str(&self.clipboard)
+                        w.edit(|text| text.insert_str(&self.clipboard))
                     }
+                    MatchBracket => w.match_bracket()?,
                     Again => {
-                        text.search_forward(false);
+                        w.text.search_forward(false);
                     }
                     PrevError => self.jump(-1)?,
                     NextError => self.jump(1)?,
@@ -503,7 +504,7 @@ impl App {
                     } else if key.code == Enter && !w.text.is_selecting() {
                         w.newline();
                     } else {
-                        w.dirty |= w.text.input(key);
+                        w.edit(|text| text.input(key));
                     }
                 }
             }
@@ -705,7 +706,7 @@ impl App {
         match &mut self.mode {
             Mode::Edit if !self.debug.active() => {
                 if let Some(w) = self.windows.get_mut(self.active) {
-                    w.dirty |= w.text.insert_str(s);
+                    w.edit(|text| text.insert_str(s));
                 }
             }
             Mode::Help(viewer) => viewer.paste(&s),

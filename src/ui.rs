@@ -13,8 +13,6 @@ use ratatui::{
     prelude::*,
     widgets::{Block, BorderType, Clear, Paragraph, Wrap},
 };
-use regex::Regex;
-use std::sync::LazyLock;
 
 const BLUE: Color = Color::Rgb(0, 0, 170);
 const TEAL: Color = Color::Rgb(0, 170, 170);
@@ -46,6 +44,7 @@ Ctrl+L        Search again      Esc P T  Choose target
 F12           Definition        Esc S D
 Shift+F12     References        Esc S R
 Ctrl+F12      Back              Esc S B
+Ctrl+]        Match bracket     Esc S M
 
 Alt+F9        Check             F9      Make
 Ctrl+F9       Run / Continue    Esc R T  Test package
@@ -980,7 +979,7 @@ fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) 
         w.text.set_search_style(colors(BLACK, GOLD));
         f.render_widget(&w.text, inner);
         if path.extension().is_some_and(|s| s == "rs") {
-            highlight(f, inner);
+            highlight(f, inner, w, active);
             let points = app.debug.points.get(&w.path);
             let pc = app.debug.location.as_ref().filter(|p| p.path == w.path);
             let caller = app
@@ -1084,32 +1083,41 @@ fn choices(f: &mut Frame, mouse: &mut Mouse, title: &str, names: Vec<String>, i:
     }
 }
 
-// Color visible cells only. The textarea owns selection, scrolling, and the cursor.
-fn highlight(f: &mut Frame, area: Rect) {
-    static TOKENS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-        r#"//.*|"(?:\\.|[^"\\])*"|\b(?:as|async|await|break|const|continue|crate|dyn|else|enum|false|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|true|type|unsafe|use|where|while)\b|\b\d+\b"#).unwrap()
-    });
+// Keep the cursor, selection and search styling supplied by TextArea.
+fn highlight(f: &mut Frame, area: Rect, editor: &crate::Editor, active: bool) {
+    use crate::syntax::Style::*;
+    let (top, left) = editor.text.scroll_offset();
+    let left = left as usize;
+    let right = left + area.width as usize;
+    let syntax = editor.syntax();
+    let pair = if active { editor.bracket_pair() } else { None };
     let buf = f.buffer_mut();
     for y in area.y..area.bottom() {
-        let mut s = String::new();
-        let mut columns = Vec::new();
-        for x in area.x..area.right() {
-            let symbol = buf[(x, y)].symbol();
-            columns.extend(std::iter::repeat_n(x, symbol.len()));
-            s.push_str(symbol);
-        }
-        for token in TOKENS.find_iter(&s) {
-            let color = match token.as_str().as_bytes()[0] {
-                b'/' => CYAN,
-                b'"' => Color::LightMagenta,
-                b'0'..=b'9' => Color::LightGreen,
-                _ => WHITE,
+        let row = top as usize + (y - area.y) as usize;
+        let Some(spans) = syntax.rows.get(row) else {
+            break;
+        };
+        for (columns, style) in spans {
+            if columns.start >= right {
+                break;
+            }
+            let fg = match style {
+                Comment => CYAN,
+                String => Color::LightMagenta,
+                Number => Color::LightGreen,
+                Keyword => WHITE,
+                Bracket(col) if pair.is_some_and(|(a, b)| a == (row, *col) || b == (row, *col)) => {
+                    BLACK
+                }
+                Bracket(_) => continue,
             };
-            for &x in &columns[token.range()] {
-                let cell = &mut buf[(x, y)];
+            for x in columns.start.max(left)..columns.end.min(right) {
+                let cell = &mut buf[(area.x + (x - left) as u16, y)];
                 if cell.bg == BLUE {
-                    cell.set_fg(color);
+                    cell.set_fg(fg);
+                    if matches!(style, Bracket(_)) {
+                        cell.set_bg(CYAN);
+                    }
                 }
             }
         }

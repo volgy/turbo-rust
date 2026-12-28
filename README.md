@@ -70,6 +70,12 @@ An explicit binary, library or example entry file selects that target. Otherwise
 
 **File → New** takes a file path relative to the workspace root or an absolute path. Its parent directory must exist. The file is created on save. With **F3**, use the arrows and Enter to visit directories and open files. Browsing leaves Cargo's working directory at the workspace root. To switch workspaces, choose **Project → Open project** (**Esc P O**) and open its `Cargo.toml`, or pick one of the last ten other workspaces from **Project → Recent projects** (**Esc P R**). If any window has edits, choose Save, Discard or Cancel.
 
+## Edit a block
+
+In a Rust file, type `fn main() {}`, move between the braces and press **Enter**. The editor moves the closing brace to its own line and puts the cursor on an indented line. One Undo reverses the split. This also works with parentheses and square brackets.
+
+Put the cursor on a delimiter or just after it to highlight its partner. **Ctrl+]** or **Esc S M** jumps to the other end. Some terminals send the same code for **Ctrl+5**. Delimiters in comments, character literals and strings are ignored.
+
 ## Follow a Rust symbol
 
 Open `cargo run -- examples/steps.rs` and put the cursor on `double` in the line starting with `let first`.
@@ -136,6 +142,7 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 | Tile / cascade | Shift+F5 / menu | Esc W T / Esc W A |
 | Size/Move | Ctrl+F5 | Esc W S |
 | Find / repeat | Ctrl+F / Ctrl+L | Esc S F / Esc S A |
+| Match bracket | Ctrl+] | Esc S M |
 | Definition / references | F12 / Shift+F12 | Esc S D / Esc S R |
 | Previous source location | Ctrl+F12 | Esc S B |
 | Zoom / next window | F5 / F6 | Esc W Z / Esc W N |
@@ -216,7 +223,7 @@ For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Ru
 
 ## Scope
 
-The editor uses simple line-based Rust coloring. The debugger supports stepping, breakpoints and inspection of the stopped thread. Language server support covers definition and reference lookup. Compilation requires a Cargo project. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
+The editor uses Rust tokens for coloring, including nested comments and multiline raw strings. It re-lexes the file after an edit, which may be noticeable in large files. The debugger supports stepping, breakpoints and inspection of the stopped thread. Language server support covers definition and reference lookup. Compilation requires a Cargo project. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
 
 Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display. With rust-analyzer installed, run `cargo test live_analyzer -- --ignored` for cross-module navigation. With permission to debug a local child process, run the optional integration test using `cargo test live_lldb_steps -- --ignored`.
 
