@@ -127,21 +127,33 @@ impl Template {
     }
 }
 
+#[cfg(bundled_libraries)]
 fn dependency(root: &Path, name: &str) -> io::Result<String> {
-    // A source checkout can supply a portable copy without a network fetch.
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
-    if !source.join("Cargo.toml").is_file() {
-        const REV: &str = "e55701e868b7b3264376f433394aff1a7330d4bb";
-        return Ok(format!(
-            "{name} = {{ git = \"https://github.com/volgy/turbo-rust.git\", rev = \"{REV}\" }}\n"
-        ));
-    }
+    let (manifest, source) = match name {
+        "bgi" => (
+            include_str!("../bgi/Cargo.toml"),
+            include_str!("../bgi/src/lib.rs"),
+        ),
+        "crt" => (
+            include_str!("../crt/Cargo.toml"),
+            include_str!("../crt/src/lib.rs"),
+        ),
+        _ => return Err(io::Error::other("Unknown library")),
+    };
     let vendor = root.join("vendor").join(name);
     fs::create_dir_all(vendor.join("src"))?;
-    for file in ["Cargo.toml", "src/lib.rs", "LICENSE"] {
-        fs::copy(source.join(file), vendor.join(file))?;
-    }
+    fs::write(vendor.join("Cargo.toml"), manifest)?;
+    fs::write(vendor.join("src/lib.rs"), source)?;
+    fs::write(vendor.join("LICENSE"), include_str!("../LICENSE"))?;
     Ok(format!("{name} = {{ path = \"vendor/{name}\" }}\n"))
+}
+
+#[cfg(not(bundled_libraries))]
+fn dependency(_root: &Path, name: &str) -> io::Result<String> {
+    const REV: &str = "e55701e868b7b3264376f433394aff1a7330d4bb";
+    Ok(format!(
+        "{name} = {{ git = \"https://github.com/volgy/turbo-rust.git\", rev = \"{REV}\" }}\n"
+    ))
 }
 
 const CRT: &str = r#"use crt::*;
@@ -204,11 +216,13 @@ mod tests {
                 _ => None,
             } {
                 assert!(fs::read_to_string(&target.source)?.contains(init));
-                if Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join(library)
-                    .join("Cargo.toml")
-                    .is_file()
-                {
+                if cfg!(bundled_libraries) {
+                    assert!(
+                        dest.join("vendor")
+                            .join(library)
+                            .join("src/lib.rs")
+                            .is_file()
+                    );
                     assert_eq!(
                         fs::read_to_string(dest.join("vendor").join(library).join("LICENSE"))?,
                         include_str!("../LICENSE")

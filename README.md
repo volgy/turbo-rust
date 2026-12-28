@@ -10,6 +10,16 @@ Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt te
 
 **Try the recording.** Open [the RPM calculator](examples/boost.rs) with `cargo run -- examples/boost.rs`. Click the left border beside `let speed = boost(rpm);`, then press **Esc D R** to debug. At the breakpoint, press **F7** and then **F8**. Choose **Esc D A**, type `rpm * gain` and press Enter. The watch should read `6400`. Press **Esc D K**, select `main` and press Enter to inspect the caller. **Esc D E** stops the session. See [debugger setup](#step-through-a-program) for LLDB requirements.
 
+## Installation
+
+The [release downloads](https://github.com/volgy/turbo-rust/releases) include an Apple Silicon DMG and terminal archive, a Windows x64 ZIP and Linux x86-64 and ARM64 archives. Each release includes notes and SHA-256 checksums. See [the release process](RELEASING.md).
+
+- **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use the `turbo-rust` executable from the terminal archive. Developer ID signing and notarization are pending, so Gatekeeper may block the downloaded app.
+- **Windows** — Extract the ZIP and run `turbo-rust.exe` in Windows Terminal.
+- **Linux** — Extract the matching archive and run `./turbo-rust`. The binaries are built on Ubuntu 24.04.
+
+Install Rust and Cargo to build projects. Run `turbo-rust path/to/project` from a terminal to open a specific workspace. From source, use `cargo build --locked --release -p turbo-rust`.
+
 ## Take a first lap
 
 From this repository with Rust and Cargo installed, open the graphical example in the IDE.
@@ -57,7 +67,7 @@ Watch expressions are saved per workspace and automatically evaluated at each st
 2. Use **F3** to choose a parent folder. Select **[ Use this folder ]**, type a new project name and press **Enter**. You can also type a path such as `~/projects/scope` if the parent exists.
 3. Press **Esc R R** to run the console greeting, the interactive Crt greeting, or the BGI circle demo. For a library, press **Esc R T** to run its tests.
 
-A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The BGI and Crt templates copy the local crate and its GPLv3 license into `vendor/bgi` or `vendor/crt` when available. If the source checkout is unavailable, these templates use a pinned GitHub revision. The first build may need network access.
+A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The BGI and Crt templates in workspace builds and release binaries copy the bundled crate and its GPLv3 license into `vendor/bgi` or `vendor/crt`. A build from the standalone IDE crate archive uses a pinned GitHub revision. The first build may need network access.
 
 ## Open your own project
 

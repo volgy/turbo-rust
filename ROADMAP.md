@@ -5,7 +5,7 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 ## Distribution
 
 - [x] GitHub Actions checks on macOS Apple Silicon, Windows x64 and Linux x86-64 and ARM64.
-- [ ] Native release archives, Apple Silicon DMG, SHA-256 checksums and versioned release notes on GitHub.
+- [x] Native release archives, Apple Silicon DMG, SHA-256 checksums and versioned release notes on GitHub.
 - [ ] Install and upgrade through `volgy/tap`.
 - [ ] Developer ID signing and Apple notarization when credentials are available.
 
