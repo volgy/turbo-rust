@@ -111,3 +111,11 @@ For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Ru
 This first pass shows one editor at a time. It has simple line-based Rust coloring, keyboard and mouse controls, and an in-memory session. There is no debugger, language server, desktop restoration, or standalone-file compilation. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
 
 Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display.
+
+## License
+
+You may use Turbo Rust and the BGI crate, including their examples and documentation, under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your option.
+
+Unless you explicitly state otherwise, contributions you intentionally submit for inclusion in this project are offered under both licenses on the same terms.
+
+The Turbo Rust name and [crab logo](assets/turbo-rust.png) have a separate [branding policy](BRANDING.md).
