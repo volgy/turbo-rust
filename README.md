@@ -12,6 +12,15 @@ Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt te
 
 ## Installation
 
+With [Homebrew](https://github.com/volgy/homebrew-tap), install the terminal executable on Apple Silicon (macOS 13 or later) or Linux (x86-64 or ARM64). This works directly in iTerm2.
+
+```sh
+brew install --formula volgy/tap/turbo-rust
+turbo-rust --version
+```
+
+Use `brew upgrade turbo-rust` to update to a newer release.
+
 The [release downloads](https://github.com/volgy/turbo-rust/releases) include an Apple Silicon DMG and terminal archive, a Windows x64 ZIP and Linux x86-64 and ARM64 archives. Each release includes notes and SHA-256 checksums. See [the release process](RELEASING.md).
 
 - **macOS** — Drag Turbo Rust to Applications. The app opens the IDE in Terminal. For iTerm2 use the `turbo-rust` executable from the terminal archive. Developer ID signing and notarization are pending, so Gatekeeper may block the downloaded app.
@@ -104,7 +113,7 @@ Use a trusted workspace. The client disables build scripts, procedural macro exp
 
 ## Arrange your desktop
 
-On `main` since v0.1.0, the **File** menu lists the last five files closed in this workspace. Press **Esc F 1** to return to the most recently closed file at its previous cursor position, or choose a numbered entry with the mouse.
+On `main` after v0.1.0, the **File** menu lists the last five files closed in this workspace. Press **Esc F 1** to return to the most recently closed file at its previous cursor position, or choose a numbered entry with the mouse.
 
 Open a second file with **Project → Manifest** (**Esc P M**). Try **Esc W T** to tile both editors or **Esc W A** to cascade them. Click a visible window to bring it forward. Drag its title to move it or its lower-right corner to resize it. A full-width window needs to be shrunk before it can move sideways.
 

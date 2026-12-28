@@ -11,3 +11,13 @@ The [GitHub workflow](.github/workflows/ci.yml) builds on native macOS ARM64, Wi
 A tag must match the IDE version and have its own notes. Each runner executes the extracted binary and checks its version. The macOS runner additionally builds the Terminal launcher and verifies the DMG. Assembly requires all five packages. Only the final tag job receives write access. It uploads to a draft and then publishes. A failed upload can be retried against the draft. Published releases are never overwritten.
 
 The macOS app is ad-hoc sealed for Apple Silicon. Developer ID signing and notarization are pending. No signing credentials are required by this workflow.
+
+## Homebrew
+
+The [tap workflow](https://github.com/volgy/homebrew-tap/actions/workflows/turbo-rust.yml) checks for a newer stable release daily. It verifies archive checksums against GitHub asset digests, then installs and tests the proposed formula on Apple Silicon and both Linux architectures. Only a successful run can commit the tested formula to the tap. Each repository uses its own GitHub token.
+
+To start the check immediately after publishing, run
+
+```sh
+gh workflow run turbo-rust.yml --repo volgy/homebrew-tap --ref main
+```
