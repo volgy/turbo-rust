@@ -119,7 +119,7 @@ fn graphics_dependency(root: &Path) -> io::Result<String> {
     // A source checkout can supply a portable copy without a network fetch.
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("bgi");
     if !source.join("Cargo.toml").is_file() {
-        return Ok("bgi = { git = \"https://github.com/volgy/turbo-rust.git\", rev = \"1f2c12a8f2b89ffe5629cedeba7fe2b60f03e597\" }\n".into());
+        return Ok("bgi = { git = \"https://github.com/volgy/turbo-rust.git\", rev = \"fa7514cc81f87d7899bc5fdca4c769a25e2057c1\" }\n".into());
     }
     let vendor = root.join("vendor/bgi");
     fs::create_dir_all(vendor.join("src"))?;
