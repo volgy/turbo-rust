@@ -120,9 +120,17 @@ struct Session {
     zoom: bool,
     windows: Vec<Window>,
     #[serde(default)]
+    closed: Vec<Closed>,
+    #[serde(default)]
     breakpoints: crate::debug::Points,
     #[serde(default)]
     watches: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Closed {
+    pub path: PathBuf,
+    pub cursor: (u16, u16),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -205,6 +213,7 @@ impl App {
             tiled: self.tiled,
             zoom: self.zoom,
             windows,
+            closed: self.closed.clone(),
             breakpoints: self.debug.points.clone(),
             watches: self
                 .debug
@@ -255,6 +264,17 @@ impl App {
         {
             self.project.selected = Some(i);
         }
+        let open = if windows.is_empty() {
+            &self.windows
+        } else {
+            &windows
+        };
+        self.closed = s
+            .closed
+            .into_iter()
+            .filter(|c| c.path.is_file() && !open.iter().any(|w| w.path == c.path))
+            .take(5)
+            .collect();
         self.project.release = s.release;
         self.debug.points = s.breakpoints;
         self.debug.inspect.watches = s
@@ -289,6 +309,39 @@ mod tests {
     use super::*;
     use crate::{Action::*, Template};
     use ratatui::crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn file_menu_reopens_closed_files_at_their_previous_cursor() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path().join("demo");
+        Template::Console.create(&root)?;
+        let mut app = App::new(&root)?;
+        app.state_dir = Some(tmp.path().join("state"));
+        for i in 0..6 {
+            let path = root.join(format!("file{i}.rs"));
+            fs::write(&path, "one\ntwo\n")?;
+            app.open(&path)?;
+            app.windows[app.active]
+                .text
+                .move_cursor(CursorMove::Jump(1, 1));
+            app.action(Close)?;
+        }
+        assert_eq!(app.closed.len(), 5);
+        app.save_desktop()?;
+        fs::remove_file(root.join("file4.rs"))?;
+        let mut next = App::new(&root)?;
+        next.state_dir = app.state_dir;
+        next.restore_desktop(None);
+        assert_eq!(next.closed.len(), 4);
+        for key in [Esc, Char('f'), Char('1')] {
+            next.key(KeyEvent::new(key, KeyModifiers::NONE))?;
+        }
+        let w = &next.windows[next.active];
+        assert!(w.path.ends_with("file5.rs"));
+        assert_eq!(w.text.cursor(), (1, 1));
+        assert_eq!(next.closed.len(), 3);
+        Ok(())
+    }
 
     #[test]
     fn desktop_restores_layout_and_target_but_reads_current_files() -> io::Result<()> {

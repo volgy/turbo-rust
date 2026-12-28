@@ -76,6 +76,7 @@ enum Mode {
 struct App {
     project: Project,
     windows: Vec<Editor>,
+    closed: Vec<desktop::Closed>,
     active: usize,
     mode: Mode,
     analyzer: Option<navigation::Server>,
@@ -117,6 +118,7 @@ impl App {
         let mut app = App {
             project,
             windows: vec![],
+            closed: vec![],
             active: 0,
             mode: Mode::Edit,
             analyzer: None,
@@ -159,6 +161,8 @@ impl App {
             self.windows.push(Editor::open(&path)?);
             self.focus(self.windows.len() - 1);
         }
+        self.closed
+            .retain(|c| c.path != self.windows[self.active].path);
         Ok(())
     }
 
@@ -225,7 +229,20 @@ impl App {
         if action == Quit {
             self.quit = true;
         } else if !self.windows.is_empty() {
-            self.windows.remove(self.active);
+            let editor = self.windows.remove(self.active);
+            if editor.path.is_file() {
+                let pos = editor.text.cursor();
+                let coord = |n| u16::try_from(n).unwrap_or(u16::MAX);
+                self.closed.retain(|c| c.path != editor.path);
+                self.closed.insert(
+                    0,
+                    desktop::Closed {
+                        path: editor.path,
+                        cursor: (coord(pos.0), coord(pos.1)),
+                    },
+                );
+                self.closed.truncate(5);
+            }
             self.active = self
                 .windows
                 .iter()
@@ -271,6 +288,15 @@ impl App {
         }
         let current = self.windows.get_mut(self.active);
         match action {
+            Reopen(i) => {
+                let Some(file) = self.closed.get(i).cloned() else {
+                    return Ok(());
+                };
+                self.open(&file.path)?;
+                self.windows[self.active]
+                    .text
+                    .move_cursor(CursorMove::Jump(file.cursor.0, file.cursor.1));
+            }
             LocalMenu if current.is_some() => self.mode = Mode::Local(None, 0),
             About => self.mode = Mode::About,
             OpenAtCursor if current.is_some() => {
@@ -564,7 +590,8 @@ impl App {
                 self.mode = Mode::Local(at, selected);
             }
             Mode::Menu(m, item) => {
-                let items = MENUS[m].1;
+                let items = menu::items(m, &self.closed);
+                let item = item.map(|i| i.min(items.len() - 1));
                 let n = MENUS.len();
                 self.mode = match key.code {
                     Esc | F(10) => Mode::Edit,
@@ -576,7 +603,7 @@ impl App {
                     Enter => return self.action(items[item.unwrap()].0),
                     _ if item.is_none() => Mode::Menu(m, None),
                     _ => {
-                        if let Some(i) = items.iter().find(|i| mnemonic(i.1) == letter) {
+                        if let Some(i) = items.iter().find(|i| mnemonic(&i.1) == letter) {
                             return self.action(i.0);
                         } else {
                             Mode::Menu(m, item)

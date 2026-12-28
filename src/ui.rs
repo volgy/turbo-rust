@@ -71,7 +71,7 @@ fn colors(fg: Color, bg: Color) -> Style {
 fn bar() -> Style {
     colors(BLACK, SILVER)
 }
-fn hot(name: &'static str) -> Vec<Span<'static>> {
+fn hot(name: &str) -> Vec<Span<'_>> {
     let (prefix, rest) = crate::menu::split_label(name);
     vec![prefix.into(), rest[..1].fg(RED), rest[1..].into()]
 }
@@ -533,7 +533,8 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
             status = " Alt prefix   X Exit   1-9 Window   F9 Check   Arrows Navigate   Esc Cancel"
                 .into();
             if let Some(sel) = selected {
-                let items = MENUS[*m].1;
+                let items = crate::menu::items(*m, &app.closed);
+                *sel = (*sel).min(items.len() - 1);
                 let visible = items.len().min(area.height as usize - 4);
                 let first = (*sel + 1).saturating_sub(visible);
                 let r = Rect::new(menu_x.min(area.width - 32), 1, 30, visible as u16 + 2);
@@ -551,7 +552,8 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                     line.push(
                         format!(
                             "{shortcut:>width$}",
-                            width = 25 - line.iter().map(Span::width).sum::<usize>()
+                            width =
+                                25usize.saturating_sub(line.iter().map(Span::width).sum::<usize>())
                         )
                         .into(),
                     );

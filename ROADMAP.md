@@ -24,7 +24,7 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 
 - [x] Go to line and open file at cursor.
 - [ ] Find and Replace dialog.
-- [ ] Reopen recent files at the bottom of File.
+- [x] Reopen recent files at the bottom of File.
 - [ ] Insert/overwrite indicator, place markers and persistent blocks.
 - [ ] Optional original two-key commands without breaking terminal shortcuts.
 - [ ] Optional backup files.

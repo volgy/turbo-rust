@@ -9,6 +9,7 @@ pub enum Action {
     NewProject,
     OpenProject,
     RecentProjects,
+    Reopen(usize),
     Open,
     Save,
     Quit,
@@ -355,6 +356,30 @@ pub const MENUS: &[(&str, &[Item])] = &[
         ],
     ),
 ];
+
+// The renderer and both input paths must agree on the dynamic File menu.
+pub fn items(
+    menu: usize,
+    closed: &[crate::desktop::Closed],
+) -> Vec<(Action, String, &'static str, &'static str)> {
+    let mut items: Vec<_> = MENUS[menu]
+        .1
+        .iter()
+        .map(|&(a, label, key, hint)| (a, label.to_owned(), key, hint))
+        .collect();
+    if menu == 0 {
+        for (i, c) in closed.iter().enumerate() {
+            let name = c.path.file_name().unwrap_or_default().to_string_lossy();
+            items.push((
+                Reopen(i),
+                format!("&{} {}", i + 1, name),
+                "",
+                "Reopen a recently closed file",
+            ));
+        }
+    }
+    items
+}
 
 // An ampersand marks a mnemonic when it isn't the first letter.
 pub fn split_label(name: &str) -> (&str, &str) {

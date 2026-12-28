@@ -1,10 +1,7 @@
 // Copyright (C) 2026 Peter Volgyesi and contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{
-    App, Mode,
-    menu::{Action, MENUS},
-};
+use crate::{App, Mode, menu::Action};
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind},
     layout::{Position, Rect},
@@ -173,8 +170,9 @@ impl Mouse {
                 if menu_drag
                     && let Some(Hit::Item(i)) = hit
                     && let Mode::Menu(m, _) = app.mode
+                    && let Some(item) = crate::menu::items(m, &app.closed).get(i)
                 {
-                    return app.action(MENUS[m].1[i].0);
+                    return app.action(item.0);
                 }
                 if hit != pressed {
                     return Ok(());

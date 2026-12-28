@@ -104,6 +104,8 @@ Use a trusted workspace. The client disables build scripts, procedural macro exp
 
 ## Arrange your desktop
 
+On `main` since v0.1.0, the **File** menu lists the last five files closed in this workspace. Press **Esc F 1** to return to the most recently closed file at its previous cursor position, or choose a numbered entry with the mouse.
+
 Open a second file with **Project → Manifest** (**Esc P M**). Try **Esc W T** to tile both editors or **Esc W A** to cascade them. Click a visible window to bring it forward. Drag its title to move it or its lower-right corner to resize it. A full-width window needs to be shrunk before it can move sideways.
 
 For keyboard control, use **Esc W S**, move with arrows and resize with Shift+arrows. Enter accepts the layout and Esc cancels. **F5** zooms the active editor over the Messages panel and restores it on the next press.
