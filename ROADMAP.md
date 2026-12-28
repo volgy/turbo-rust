@@ -31,7 +31,8 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 
 ## Libraries and examples
 
-- [ ] Extend BGI with arcs, polygons, flood fill, viewports, image operations, fonts and a graphics demo.
+- [x] BGI arcs, ellipses, polygons, flood fill and a VGA tachometer demo.
+- [ ] BGI viewports, image operations and fonts.
 - [ ] Expand Crt with Turbo C++ `conio.h` routines, text windows, scrolling and line operations.
 - [ ] Explore PC speaker tones, reusable Turbo Vision controls, a calculator and an ASCII table.
 

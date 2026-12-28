@@ -238,6 +238,8 @@ Create the window on the main thread. For a still image, `getch()?` displays it 
 
 For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Run**, or launch it directly with `cargo run -p bgi --example sketch`. Drag to draw, press Space to clear, and Esc to quit. After each `present()?`, `mouse_position()` gives a pixel coordinate or `None` outside the window. Query buttons with `is_mouse_down(MouseButton::Left)`.
 
+On `main` after v0.1.0, try `cargo run -p bgi --example tachometer`. Hold Up to accelerate the [VGA tachometer](bgi/examples/tachometer.rs), release to slow down and press Esc to exit. It combines `arc`, `ellipse`, `drawpoly`, `fillpoly` and `floodfill`. Look up any of them with F1.
+
 ## Scope
 
 The editor uses Rust tokens for coloring, including nested comments and multiline raw strings. It re-lexes the file after an edit, which may be noticeable in large files. The debugger supports stepping, breakpoints and inspection of the stopped thread. Language server support covers definition and reference lookup. Compilation requires a Cargo project. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.

@@ -248,6 +248,123 @@ impl Graphics {
             .unwrap();
     }
 
+    /// Angles run counterclockwise in degrees from three o'clock.
+    pub fn arc(&mut self, x: i32, y: i32, start: i32, end: i32, radius: i32) {
+        self.ellipse(x, y, start, end, radius, radius);
+    }
+
+    /// Draw an elliptical arc. Use 0 to 360 for the full outline.
+    pub fn ellipse(&mut self, x: i32, y: i32, start: i32, end: i32, rx: i32, ry: i32) {
+        if rx < 0 || ry < 0 {
+            return;
+        }
+        let delta = i64::from(end) - i64::from(start);
+        let sweep = if delta.abs() >= 360 {
+            360
+        } else {
+            delta.rem_euclid(360)
+        };
+        let start = f64::from(start.rem_euclid(360)).to_radians();
+        let sweep = (sweep as f64).to_radians();
+        // Sample both axes of the visible canvas so even long thin arcs are
+        // connected. Parameter angles refer to the unscaled unit circle.
+        let mut plot = |angle: f64| {
+            let (s, c) = angle.sin_cos();
+            self.putpixel(
+                (x as f64 + c * rx as f64).round() as i32,
+                (y as f64 - s * ry as f64).round() as i32,
+                self.pen,
+            );
+        };
+        plot(start);
+        plot(start + sweep);
+        let within = |a: f64| (a - start).rem_euclid(std::f64::consts::TAU) <= sweep;
+        for col in 0..WIDTH {
+            let cos = (col as f64 - x as f64) / rx as f64;
+            if cos.abs() <= 1.0 {
+                let a = cos.acos();
+                for angle in [a, -a] {
+                    if within(angle) {
+                        plot(angle);
+                    }
+                }
+            }
+        }
+        for row in 0..HEIGHT {
+            let sin = (y as f64 - row as f64) / ry as f64;
+            if sin.abs() <= 1.0 {
+                let a = sin.asin();
+                for angle in [a, std::f64::consts::PI - a] {
+                    if within(angle) {
+                        plot(angle);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Join consecutive points. Repeat the first point at the end to close the path.
+    pub fn drawpoly(&mut self, points: &[(i32, i32)]) {
+        for &[(x1, y1), (x2, y2)] in points.array_windows() {
+            self.line(x1, y1, x2, y2);
+        }
+    }
+
+    /// Fill a polygon using the even-odd rule, closing and outlining it automatically.
+    pub fn fillpoly(&mut self, points: &[(i32, i32)]) {
+        if points.len() < 3 {
+            return;
+        }
+        let mut intersections = Vec::new();
+        for y in 0..HEIGHT as i32 {
+            intersections.clear();
+            let mut prev = points[points.len() - 1];
+            for &(x2, y2) in points {
+                let (x1, y1) = prev;
+                prev = (x2, y2);
+                // Count the lower endpoint of each range exactly once.
+                if (y1 <= y) != (y2 <= y) {
+                    let t = (y as f64 - y1 as f64) / (y2 as f64 - y1 as f64);
+                    intersections.push(x1 as f64 + t * (x2 as f64 - x1 as f64));
+                }
+            }
+            intersections.sort_unstable_by(f64::total_cmp);
+            for pair in intersections.as_chunks::<2>().0 {
+                let left = (pair[0].ceil() as i32).max(0);
+                let right = (pair[1].floor() as i32).min(self.getmaxx());
+                self.fill_points((left..=right).map(|x| Point::new(x, y)));
+            }
+        }
+        self.drawpoly(points);
+        let (x, y) = points[points.len() - 1];
+        self.line(x, y, points[0].0, points[0].1);
+    }
+
+    /// Fill four-connected pixels until the border color or the canvas edge.
+    pub fn floodfill(&mut self, x: i32, y: i32, border: Color) {
+        let Some(seed) = self.index(x, y) else { return };
+        if self.pixels[seed] == border {
+            return;
+        }
+        // Fill patterns may reproduce existing pixels, including the background.
+        // Track visits independently of pixel color.
+        let mut seen = vec![false; self.pixels.len()];
+        seen[seed] = true;
+        let mut todo = vec![Point::new(x, y)];
+        while let Some(point @ Point { x, y }) = todo.pop() {
+            self.fill_points(std::iter::once(point));
+            for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                if let Some(i) = self.index(nx, ny)
+                    && !seen[i]
+                    && self.pixels[i] != border
+                {
+                    seen[i] = true;
+                    todo.push(Point::new(nx, ny));
+                }
+            }
+        }
+    }
+
     pub fn setfillstyle(&mut self, style: FillStyle, color: Color) {
         self.fill = (style, color);
     }
@@ -332,5 +449,53 @@ mod tests {
         g.cleardevice();
         assert_eq!(g.getpixel(g.getmaxx(), g.getmaxy()), Some(BLUE));
         assert_eq!((g.getx(), g.gety()), (0, 0));
+    }
+
+    #[test]
+    fn arcs_run_counterclockwise_and_wrap_through_zero() {
+        let mut g = Graphics::canvas();
+        g.arc(20, 20, 270, 90, 10);
+        for p in [(30, 20), (20, 10), (20, 30)] {
+            assert_eq!(g.getpixel(p.0, p.1), Some(WHITE));
+        }
+        assert_eq!(g.getpixel(10, 20), Some(BLACK));
+        g.ellipse(100, 100, 0, 360, 50, 25);
+        g.setfillstyle(SOLID_FILL, LIGHTGREEN);
+        g.floodfill(100, 100, WHITE);
+        assert_eq!(g.getpixel(100, 100), Some(LIGHTGREEN));
+        assert_eq!(g.getpixel(150, 100), Some(WHITE));
+        assert_eq!(g.getpixel(100, 75), Some(WHITE));
+        assert_eq!(g.getpixel(101, 50), Some(BLACK));
+    }
+
+    #[test]
+    fn drawpoly_is_open_and_fillpoly_closes_concave_paths() {
+        let mut g = Graphics::canvas();
+        let path = [(2, 2), (18, 2), (18, 8), (9, 8), (9, 16), (2, 16)];
+        g.moveto(5, 3);
+        g.drawpoly(&path);
+        assert_eq!(g.getpixel(2, 5), Some(BLACK));
+        g.setfillstyle(SOLID_FILL, BLUE);
+        g.fillpoly(&path);
+        assert_eq!(g.getpixel(2, 5), Some(WHITE));
+        assert_eq!(g.getpixel(4, 14), Some(BLUE));
+        assert_eq!(g.getpixel(12, 14), Some(BLACK));
+        assert_eq!((g.getx(), g.gety()), (5, 3));
+    }
+
+    #[test]
+    fn fill_respects_pattern_and_crosses_non_border_colors() {
+        let mut g = Graphics::canvas();
+        g.rectangle(2, 2, 25, 25);
+        g.putpixel(8, 9, RED);
+        g.setfillstyle(HATCH_FILL, CYAN);
+        g.floodfill(3, 3, WHITE);
+        assert_eq!(g.getpixel(8, 9), Some(CYAN));
+        assert_eq!(g.getpixel(3, 3), Some(BLACK));
+        assert_eq!(g.getpixel(2, 8), Some(WHITE));
+        assert_eq!(g.getpixel(1, 8), Some(BLACK));
+        g.floodfill(-1, -1, WHITE);
+        g.floodfill(2, 2, WHITE);
+        assert_eq!(g.getpixel(2, 2), Some(WHITE));
     }
 }

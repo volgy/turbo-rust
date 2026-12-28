@@ -108,7 +108,7 @@ pub(super) const TOPICS: &[Topic] = &[
     ),
     topic(
         "setfillstyle FillStyle EMPTY_FILL SOLID_FILL LINE_FILL HATCH_FILL SLASH_FILL",
-        "Choose the pattern and color for bar and fillellipse. Gaps use the background color. EMPTY_FILL paints just the background.",
+        "Choose the pattern and color for bar, fillpoly, floodfill and fillellipse. Gaps use the background color. EMPTY_FILL paints just the background.",
         "g.setfillstyle(HATCH_FILL, GREEN);\ng.bar(10, 10, 90, 60);",
         &["bar", "fillellipse", "PALETTE"],
     ),
@@ -123,6 +123,24 @@ pub(super) const TOPICS: &[Topic] = &[
         "Fill an ellipse using its center and horizontal and vertical radii. The pen color sets the outline. Equal radii make a filled circle.",
         "g.setfillstyle(SOLID_FILL, CYAN);\ng.fillellipse(320, 240, 90, 45);",
         &["setfillstyle", "setcolor", "circle"],
+    ),
+    topic(
+        "arc ellipse",
+        "Draw a circular or elliptical arc. Angles start at the right and increase counterclockwise in degrees. Use 0 to 360 for a full ellipse.",
+        "g.arc(80, 80, 0, 180, 40);\ng.ellipse(80, 80, 0, 360, 60, 20);",
+        &["circle", "fillellipse"],
+    ),
+    topic(
+        "drawpoly fillpoly",
+        "Pass a slice of (x, y) points. drawpoly joins them in order. Repeat the first point to close it. fillpoly automatically closes, fills and outlines the polygon.",
+        "let tip = [(8,8),(50,24),(8,40)];\ng.setfillstyle(SOLID_FILL, RED);\ng.fillpoly(&tip);",
+        &["line", "setfillstyle", "floodfill"],
+    ),
+    topic(
+        "floodfill",
+        "Fill outward from a point until reaching the specified border color or the screen edge. The border must be closed to contain the fill.",
+        "g.setcolor(WHITE);\ng.circle(80, 80, 50);\ng.setfillstyle(HATCH_FILL, RED);\ng.floodfill(80, 80, WHITE);",
+        &["setfillstyle", "circle", "bar"],
     ),
     topic(
         "outtextxy",
