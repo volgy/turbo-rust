@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Peter Volgyesi and contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A small subset of Turbo Pascal's Crt unit for interactive terminals.
+//! Turbo C++ conio and Turbo Pascal Crt routines for interactive terminals.
 //!
 //! ```no_run
 //! use crt::*;
@@ -105,7 +105,36 @@ pub struct Crt {
     out: Stdout,
     restore_raw: bool,
     foreground: Color,
+    keys: Keys,
+}
+
+// Polling crossterm consumes the event when we check its type. Keep that
+// event separate so an ungetch after kbhit cannot lose the user's next key.
+#[derive(Default)]
+struct Keys {
+    pushed: Option<KeyCode>,
     pending: Option<KeyEvent>,
+}
+
+impl Keys {
+    fn available(&self) -> bool {
+        self.pushed.is_some() || self.pending.is_some()
+    }
+
+    fn push(&mut self, code: KeyCode) -> io::Result<()> {
+        if self.pushed.is_some() {
+            return Err(io::Error::other("A key is already pushed back"));
+        }
+        self.pushed = Some(code);
+        Ok(())
+    }
+
+    fn take(&mut self) -> Option<KeyEvent> {
+        self.pushed
+            .take()
+            .map(|code| KeyEvent::new(code, KeyModifiers::NONE))
+            .or_else(|| self.pending.take())
+    }
 }
 
 /// Switch to a blank alternate screen and enable immediate key input.
@@ -129,7 +158,7 @@ pub fn initcrt() -> io::Result<Crt> {
         out,
         restore_raw,
         foreground: LIGHTGRAY,
-        pending: None,
+        keys: Keys::default(),
     };
     execute!(screen.out, EnterAlternateScreen, Hide, ResetColor)?;
     screen.normvideo()?;
@@ -173,6 +202,16 @@ impl Crt {
         execute!(self.out, Print(text))
     }
 
+    /// Write a single character at the cursor.
+    pub fn putch(&mut self, ch: char) -> io::Result<()> {
+        self.write(ch)
+    }
+
+    /// Print a string as supplied. Use `\r\n` to start a new row at column one.
+    pub fn cputs(&mut self, text: &str) -> io::Result<()> {
+        self.write(text)
+    }
+
     /// Clear with the current background and move to (1, 1).
     pub fn clrscr(&mut self) -> io::Result<()> {
         execute!(self.out, Clear(ClearType::All), MoveTo(0, 0))
@@ -211,15 +250,15 @@ impl Crt {
 
     /// Test for input without consuming the next key.
     pub fn keypressed(&mut self) -> io::Result<bool> {
-        while self.pending.is_none() && event::poll(Duration::ZERO)? {
-            self.pending = key(event::read()?);
+        while !self.keys.available() && event::poll(Duration::ZERO)? {
+            self.keys.pending = key(event::read()?);
         }
-        Ok(self.pending.is_some())
+        Ok(self.keys.available())
     }
 
     /// Wait for a keystroke, including modifiers. Raw mode delivers Ctrl+C as input.
     pub fn readkey_event(&mut self) -> io::Result<KeyEvent> {
-        if let Some(key) = self.pending.take() {
+        if let Some(key) = self.keys.take() {
             return Ok(key);
         }
         loop {
@@ -232,6 +271,38 @@ impl Crt {
     /// Wait for a key. Arrow and function keys each return a single code.
     pub fn readkey(&mut self) -> io::Result<KeyCode> {
         Ok(self.readkey_event()?.code)
+    }
+
+    /// Check for a key without waiting or removing it.
+    pub fn kbhit(&mut self) -> io::Result<bool> {
+        self.keypressed()
+    }
+
+    /// Read one key without echo. Extended keys are single KeyCode values.
+    pub fn getch(&mut self) -> io::Result<KeyCode> {
+        self.readkey()
+    }
+
+    /// Read one key and echo printable characters. Enter starts a new row.
+    pub fn getche(&mut self) -> io::Result<KeyCode> {
+        let event = self.readkey_event()?;
+        if !event
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            match event.code {
+                KeyCode::Char(c) if !c.is_control() => self.putch(c)?,
+                KeyCode::Enter => self.cputs("\r\n")?,
+                _ => {}
+            }
+        }
+        Ok(event.code)
+    }
+
+    /// Make this key the next one read, with no modifiers. Only one key
+    /// may be pushed back at a time. A second push leaves the first intact.
+    pub fn ungetch(&mut self, code: KeyCode) -> io::Result<()> {
+        self.keys.push(code)
     }
 }
 
@@ -250,6 +321,22 @@ pub fn delay(ms: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pushed_key_precedes_polled_input_without_losing_modifiers() {
+        let event = KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT);
+        let mut keys = Keys {
+            pending: Some(event),
+            ..Keys::default()
+        };
+        keys.push(KeyCode::Char('π')).unwrap();
+        assert!(keys.push(KeyCode::Esc).is_err());
+        assert!(keys.available());
+        assert_eq!(keys.take().unwrap().code, KeyCode::Char('π'));
+        assert!(keys.available());
+        assert_eq!(keys.take(), Some(event));
+        assert!(!keys.available());
+    }
 
     #[test]
     fn one_based_coordinates() {

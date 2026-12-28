@@ -201,6 +201,8 @@ Check and Make open a compilation window showing the last Cargo artifact, built 
 
 Run `cargo run -p crt --example palette` for a [16-color picker](crt/examples/palette.rs). Use the arrows to move and Esc to quit. To edit the same demo, open `cargo run -- crt/examples/palette.rs` and press **Esc R R**.
 
+On `main` after v0.1.0, try `cargo run -p crt --example conio` for the [rainbow typewriter](crt/examples/conio.rs). The Turbo C++ routines share the same screen and keyboard buffer. Use `getch()?` for silent input, `getche()?` to echo printable characters, `kbhit()?` to poll, and `ungetch(key)?` to put one key back. Use `putch('>')?` for a character and `cputs("Hello\r\n")?` for a string.
+
 For a project next to this checkout, add `crt = { path = "../turbo-rust/crt" }` under `[dependencies]`.
 
 ```rust

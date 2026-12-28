@@ -24,9 +24,9 @@ pub(super) const TOPICS: &[Topic] = &[
     ),
     topic(
         "getch",
-        "Show the drawing and wait for a key. The result after ? is Some(key) or None if the window closed.",
+        "BGI shows the drawing and waits for a key. The result after ? is Some(key) or None if the window closed. In Crt, getch reads a KeyCode without echo.",
         "g.outtextxy(8, 8, \"Ready\");\nlet key = g.getch()?;",
-        &["present", "Key", "Option"],
+        &["present", "Key", "Option", "getche"],
     ),
     topic(
         "closegraph",

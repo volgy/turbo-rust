@@ -35,10 +35,22 @@ pub(super) const TOPICS: &[Topic] = &[
         &["textcolor", "write"],
     ),
     topic(
+        "cputs putch",
+        "Write a string or one character in the current colors. cputs adds no newline. Use \\r\\n to start at the left edge of the next row.",
+        "screen.cputs(\"Name\\r\\n\")?;\nscreen.putch('>')?;",
+        &["gotoxy", "getche", "textcolor"],
+    ),
+    topic(
+        "getche ungetch kbhit",
+        "Crt getch reads a KeyCode silently. getche echoes printable characters. kbhit checks without waiting. ungetch puts one key back for the next read.",
+        "if screen.kbhit()? {\n    let key = screen.getch()?;\n    screen.ungetch(key)?;\n}\nlet key = screen.getche()?;",
+        &["readkey", "keypressed", "cputs"],
+    ),
+    topic(
         "readkey KeyCode",
         "Wait for a single key without pressing Enter. Match characters, arrows and special keys directly. Use readkey_event to inspect modifiers.",
         "while screen.readkey()?\n    != KeyCode::Esc {}",
-        &["keypressed", "readkey_event"],
+        &["kbhit", "readkey_event", "getche"],
     ),
     topic(
         "readkey_event KeyEvent KeyModifiers",
