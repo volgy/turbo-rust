@@ -210,6 +210,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "crt"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+]
+
+[[package]]
 name = "ctrlc"
 version = "3.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

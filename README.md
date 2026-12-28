@@ -6,7 +6,7 @@
 
 Turbo Rust is a terminal IDE for Rust inspired by the DOS versions of Turbo C++ and Turbo Pascal. Edit a module, press **F9** to build, jump straight to a compiler error, and press **Ctrl+F9** to run. It all fits in an 80×25 terminal.
 
-The prototype includes a standalone [BGI graphics crate](bgi/src/lib.rs) for drawing in 16 colors. The [design notes](DESIGN.md) trace the menus, shortcuts and project model back to the original Borland manuals.
+Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt text mode](crt/src/lib.rs). The [design notes](DESIGN.md) trace the menus, shortcuts and project model back to the original Borland manuals.
 
 ## Take a first lap
 
@@ -147,6 +147,29 @@ Use **Alt+1** through **Alt+9** to select an editor by number. Shift+arrows sele
 
 Check and Make run in the background. While editing, a failed build jumps to the first error with a source location. The log and positions describe the last build, so rebuild after editing. Run and Test use the terminal directly, including stdin. Their diagnostics stay on the user screen.
 
+## Crt in another Rust program
+
+Run `cargo run -p crt --example palette` for a [16-color picker](crt/examples/palette.rs). Use the arrows to move and Esc to quit. To edit the same demo, open `cargo run -- crt/examples/palette.rs` and press **Esc R R**.
+
+For a project next to this checkout, add `crt = { path = "../turbo-rust/crt" }` under `[dependencies]`.
+
+```rust
+use crt::*;
+
+fn main() -> std::io::Result<()> {
+    let mut screen = initcrt()?;
+    screen.textbackground(BLUE)?;
+    screen.clrscr()?;
+    screen.textcolor(YELLOW)?;
+    screen.gotoxy(3, 2)?;
+    screen.write("Press Esc to return")?;
+    while screen.readkey()? != KeyCode::Esc {}
+    Ok(())
+}
+```
+
+Coordinates start at (1, 1). `keypressed()?` checks for input without removing the next key. Use `readkey_event()?` for modifiers. Crt requires an interactive terminal and takes over keyboard input, including Ctrl+C. Let the screen go out of scope to restore the terminal. The terminal palette controls the exact shades.
+
 ## BGI in another Rust program
 
 Add the local crate to the application's `Cargo.toml`, adjusting the path.
@@ -187,9 +210,9 @@ Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D w
 
 Copyright (C) 2026 Peter Volgyesi and contributors.
 
-Turbo Rust and the [BGI crate](bgi/LICENSE), including their examples and documentation, are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may redistribute and modify them under those terms. They come without warranty. In the IDE, choose **Help → License** (**Esc H L**) to read the full license offline.
+Turbo Rust, [BGI](bgi/LICENSE) and [Crt](crt/LICENSE), including their examples and documentation, are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may redistribute and modify them under those terms. They come without warranty. In the IDE, choose **Help → License** (**Esc H L**) to read the full license offline.
 
-Using Turbo Rust to edit or build your own code does not by itself put that code under the GPL. The graphics template links your program with BGI. If you distribute the combined program, follow the GPLv3 terms, including the requirements for providing corresponding source code.
+Using Turbo Rust to edit or build your own code does not by itself put that code under the GPL. If you link your program with BGI or Crt and distribute the combined program, follow the GPLv3 terms, including the requirements for providing corresponding source code.
 
 Unless you explicitly state otherwise, contributions you intentionally submit for inclusion in this project are offered under the same license.
 

@@ -1,0 +1,9 @@
+[package]
+name = "crt"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Turbo Pascal-style color text and keyboard input for Rust terminals"
+
+[dependencies]
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }

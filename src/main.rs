@@ -279,7 +279,7 @@ impl App {
                     "Turbo Rust  •  License".into(),
                     concat!(
                         "Copyright (C) 2026 Peter Volgyesi and contributors\n\n",
-                        "You may redistribute and modify Turbo Rust and BGI under the GNU ",
+                        "You may redistribute and modify Turbo Rust, BGI and Crt under the GNU ",
                         "General Public License, version 3 only. They come without warranty.\n\n",
                         include_str!("../LICENSE")
                     )
