@@ -6,7 +6,7 @@ use crate::{
     create::TEMPLATES,
     debug::inspect::Pane,
     menu::{Action, MENUS},
-    mouse::{Hit, Mouse},
+    mouse::{Hit, Mouse, ScrollBar},
 };
 use ratatui::{
     crossterm::event::KeyCode,
@@ -1038,6 +1038,40 @@ fn draw_help(
     }
 }
 
+fn draw_scrollbar(f: &mut Frame, mouse: &mut Mouse, bar: ScrollBar, editing: bool) {
+    let r = bar.area;
+    if editing {
+        mouse.register(r, Hit::Scroll(bar));
+    }
+    let vertical = r.width == 1;
+    let (first, last) = if vertical {
+        ("▲", "▼")
+    } else {
+        ("◄", "►")
+    };
+    let len = r.width.max(r.height);
+    for i in 0..len {
+        let symbol = if i == 0 {
+            first
+        } else if i == len - 1 {
+            last
+        } else if i == bar.thumb {
+            "■"
+        } else {
+            "░"
+        };
+        let p = if vertical {
+            (r.x, r.y + i)
+        } else {
+            (r.x + i, r.y)
+        };
+        f.buffer_mut()[p]
+            .set_symbol(symbol)
+            .set_fg(BLUE)
+            .set_bg(CYAN);
+    }
+}
+
 fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) {
     let editing = matches!(app.mode, Mode::Edit | Mode::DebugPane);
     let pattern = "░".repeat(desktop.width as usize);
@@ -1137,6 +1171,26 @@ fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) 
         w.text.set_selection_style(colors(BLACK, TEAL));
         w.text.set_search_style(colors(BLACK, GOLD));
         f.render_widget(&w.text, inner);
+        if active {
+            let (top, left) = w.text.scroll_offset();
+            let vertical = Rect::new(inner.right(), inner.y, 1, inner.height);
+            if let Some(bar) = ScrollBar::new(vertical, inner.height, w.text.lines().len(), top) {
+                draw_scrollbar(f, mouse, bar, editing);
+            }
+            // Leave space for the position indicator and the resize handle.
+            let start = inner.x + 14;
+            let track = Rect::new(
+                start,
+                inner.bottom(),
+                (inner.right() - 2).saturating_sub(start),
+                1,
+            );
+            let line = &w.text.lines()[pos.0];
+            let cells = crate::syntax::advance(0, line, w.text.tab_length().max(1) as usize);
+            if let Some(bar) = ScrollBar::new(track, inner.width, cells + 1, left) {
+                draw_scrollbar(f, mouse, bar, editing);
+            }
+        }
         if path.extension().is_some_and(|s| s == "rs") {
             highlight(f, inner, w, active);
             let points = app.debug.points.get(&w.path);

@@ -16,6 +16,7 @@ pub enum Hit {
     Item(usize),
     Choice(usize),
     Editor(usize),
+    Scroll(ScrollBar),
     Breakpoint(usize, usize),
     DebugRow(usize),
     Template(usize),
@@ -23,6 +24,76 @@ pub enum Hit {
     Frame(usize, bool),
     Diagnostic,
     Panel,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct ScrollBar {
+    pub area: Rect,
+    pub page: u16,
+    pub max: u16,
+    pub thumb: u16,
+    offset: u16,
+}
+
+impl ScrollBar {
+    pub fn new(area: Rect, page: u16, extent: usize, offset: u16) -> Option<Self> {
+        let len = area.width.max(area.height);
+        if len < 4 || page == u16::MAX || extent <= page as usize {
+            return None;
+        }
+        let max = extent.min(u16::MAX as usize) as u16 - page;
+        let thumb = 1 + Self::scale(offset.min(max), max, len - 3);
+        Some(Self {
+            area,
+            page,
+            max,
+            thumb,
+            offset,
+        })
+    }
+
+    fn scale(value: u16, from: u16, to: u16) -> u16 {
+        ((u32::from(value) * u32::from(to) + u32::from(from / 2)) / u32::from(from)) as u16
+    }
+
+    fn index(self, point: Position) -> u16 {
+        if self.area.width == 1 {
+            point.y.saturating_sub(self.area.y)
+        } else {
+            point.x.saturating_sub(self.area.x)
+        }
+    }
+
+    fn scroll(self, app: &mut App, point: Position, dragging: bool) {
+        let text = &mut app.windows[app.active].text;
+        let vertical = self.area.width == 1;
+        let (y, x) = text.scroll_offset();
+        let offset = i32::from(if vertical { y } else { x });
+        let len = self.area.width.max(self.area.height);
+        let at = self.index(point);
+        let target = if dragging && at == self.thumb {
+            i32::from(self.offset)
+        } else if dragging {
+            let track = at.clamp(1, len - 2) - 1;
+            i32::from(Self::scale(track, len - 3, self.max))
+        } else if at == 0 {
+            offset - 1
+        } else if at == len - 1 {
+            offset + 1
+        } else if at < self.thumb {
+            offset - i32::from(self.page)
+        } else {
+            offset + i32::from(self.page)
+        };
+        let mut delta = target.clamp(0, i32::from(self.max)) - offset;
+        // A thumb drag can span more than one signed 16-bit scroll.
+        let limit = i32::from(i16::MAX);
+        while delta != 0 {
+            let step = delta.clamp(-limit, limit) as i16;
+            text.scroll(if vertical { (step, 0) } else { (0, step) });
+            delta -= i32::from(step);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -68,6 +139,19 @@ impl Mouse {
                     (Mode::Edit | Mode::DebugPane, Some(Hit::Editor(i))) => {
                         app.windows[i].text.scroll((if down { 1 } else { -1 }, 0));
                     }
+                    (_, Some(Hit::Scroll(bar))) => {
+                        let end = if down {
+                            bar.area.bottom() - 1
+                        } else {
+                            bar.area.y
+                        };
+                        let x = if down {
+                            bar.area.right() - 1
+                        } else {
+                            bar.area.x
+                        };
+                        bar.scroll(app, Position::new(x, end), false);
+                    }
                     (Mode::Edit, Some(Hit::Diagnostic)) => app.jump(if down { 1 } else { -1 })?,
                     (
                         Mode::Browse(..)
@@ -102,6 +186,12 @@ impl Mouse {
                 self.drag = None;
                 self.pressed = hit;
                 match hit {
+                    Some(Hit::Scroll(bar)) => {
+                        if bar.index(point) != bar.thumb {
+                            bar.scroll(app, point, false);
+                            self.pressed = None;
+                        }
+                    }
                     Some(Hit::Command(Action::OpenMenu(i))) => {
                         app.action(Action::OpenMenu(i))?;
                     }
@@ -118,6 +208,14 @@ impl Mouse {
                         app.key(key(KeyCode::Esc))?
                     }
                     _ => {}
+                }
+            }
+            Drag(Left) | Up(Left) if matches!(self.pressed, Some(Hit::Scroll(_))) => {
+                if let Some(Hit::Scroll(bar)) = self.pressed {
+                    bar.scroll(app, point, true);
+                }
+                if matches!(event.kind, Up(_)) {
+                    self.cancel_drag();
                 }
             }
             Drag(Left) | Up(Left) if self.drag.is_some() => {
@@ -274,6 +372,34 @@ mod tests {
                 },
             )
             .unwrap();
+    }
+
+    #[test]
+    fn scrollbar_arrows_pages_and_drag_use_the_editor_viewport() {
+        let mut app = App::new(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut mouse = Mouse::default();
+        let line = format!("\t界{}", "x".repeat(200));
+        app.windows[0].text = ratatui_textarea::TextArea::from(std::iter::repeat_n(line, 100));
+        app.windows[0].text.set_tab_length(4);
+        // The 80x25 desktop leaves 78 columns and 16 lines for text.
+        for kind in [Down(Left), Up(Left)] {
+            send(&mut app, &mut mouse, kind, 79, 17);
+        }
+        assert_eq!(app.windows[0].text.scroll_offset(), (1, 0));
+        for kind in [Down(Left), Up(Left)] {
+            send(&mut app, &mut mouse, kind, 79, 10);
+        }
+        assert_eq!(app.windows[0].text.scroll_offset(), (17, 0));
+        send(&mut app, &mut mouse, Down(Left), 79, 6);
+        send(&mut app, &mut mouse, Drag(Left), 73, 24);
+        assert_eq!(app.windows[0].text.scroll_offset(), (84, 0));
+        send(&mut app, &mut mouse, Up(Left), 79, 6);
+        assert_eq!(app.windows[0].text.scroll_offset(), (17, 0));
+        send(&mut app, &mut mouse, Down(Left), 16, 18);
+        send(&mut app, &mut mouse, Up(Left), 79, 18);
+        assert_eq!(app.windows[0].text.scroll_offset(), (17, 129));
+        assert!(!app.windows[0].text.is_selecting());
+        assert!(!app.windows[0].dirty);
     }
 
     #[test]

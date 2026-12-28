@@ -128,6 +128,7 @@ Desktop files live in `~/.local/state/turbo-rust/` or `$XDG_STATE_HOME/turbo-rus
 Click a menu title and then a command, or drag from the title to the command and release. The bottom shortcuts are clickable, including **Make** and **Run**.
 
 - Click to place the cursor, drag to select, or Shift-click to extend a selection. Use the wheel or a two-finger scroll to move through the file.
+- On `main` after v0.1.0, the active window shows a scrollbar on the right for long files and along the bottom for long lines. Click an arrow to move one step, click the track to move a page, or drag the square to jump.
 - Click **[■]** to close a window or dialog and **[↕]** to zoom the editor. Click a file, directory or target to open it.
 - Click a compiler diagnostic to jump to its source. Scroll over the diagnostic to cycle through messages. Click the Messages title for the build log.
 

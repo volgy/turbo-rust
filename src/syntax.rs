@@ -66,7 +66,7 @@ fn keyword(word: &str) -> bool {
     )
 }
 
-fn advance(mut x: usize, part: &str, tab: usize) -> usize {
+pub(crate) fn advance(mut x: usize, part: &str, tab: usize) -> usize {
     for (i, piece) in part.split('\t').enumerate() {
         if i > 0 {
             x += tab - x % tab;

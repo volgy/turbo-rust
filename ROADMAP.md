@@ -14,7 +14,7 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 - [x] Raised OK and Cancel buttons in text prompts.
 - [ ] Tab focus, input history lists and draggable dialogs.
 - [x] Editor local menu on right-click and Alt+F10.
-- [ ] Functional scrollbars.
+- [x] Functional scrollbars.
 - [x] About dialog.
 - [ ] Customizable DOS colors.
 - [x] Compile window showing real progress and results.
