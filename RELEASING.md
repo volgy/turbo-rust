@@ -24,7 +24,7 @@ In [GitHub's macos-signing environment](https://github.com/volgy/turbo-rust/sett
 
 Use the same password-protected Developer ID Application export as Sigmund. In [App Store Connect](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api), open **Users and Access → Integrations → Team Keys** and generate a separate key named **Turbo Rust** with Developer access. Team key permissions apply across the team’s apps. Save the private key securely when downloaded. Keep both credential files outside the checkout.
 
-From an interactive Mac terminal authenticated with `gh`, run `python3 scripts/setup-macos-signing.py`. It checks the tag restriction, prompts for local paths, the export password and the two IDs, validates the files and sends each value over standard input to `gh secret set`. If interrupted, rerun it to refresh all five secrets. Avoid rotating credentials during a release.
+Set each secret in the `macos-signing` environment through GitHub Settings or the GitHub CLI. For the password and IDs, run `gh secret set SECRET_NAME --repo volgy/turbo-rust --env macos-signing` and enter the value at the prompt. For either file on macOS, pipe `base64 -i /path/to/file` into the same command. Replace `SECRET_NAME` with the corresponding name below. Avoid rotating credentials during a release.
 
 | Environment secret | Value |
 |---|---|
