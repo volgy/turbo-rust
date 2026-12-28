@@ -8,7 +8,7 @@ The reference is **Turbo C++ 3.0 for DOS**, using the Alternate command set. Kee
 - [x] Native release archives, Apple Silicon DMG, SHA-256 checksums and versioned release notes on GitHub.
 - [x] Install and upgrade through [`volgy/tap`](https://github.com/volgy/homebrew-tap).
 - [x] Require Developer ID signing, notarization and Gatekeeper checks for tagged macOS releases.
-- [ ] Verify the first signed release using Turbo Rust's dedicated App Store Connect key.
+- [x] Verify [v0.2.0](https://github.com/volgy/turbo-rust/releases/tag/v0.2.0), the first signed and notarized release, with Gatekeeper.
 
 ## Classic desktop
 
