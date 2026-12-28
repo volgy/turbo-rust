@@ -14,7 +14,9 @@ Turbo Rust keeps the context hints, numbered editors, modal dialogs and menu ord
 
 [Turbo Pascal 7, chapter 4](https://www.bitsavers.org/pdf/borland/turbo_pascal/Turbo_Pascal_Version_7.0_Users_Guide_1992.pdf#page=46) describes Ctrl+F1 topic lookup, Shift+F1 for the index, Tab and Enter for cross-references, and Alt+F1 to return. [Borland C++ 3.0](https://www.bitsavers.org/pdf/borland/borland_C%2B%2B_Version_3.0_Users_Guide_1991.pdf#page=133) also offered incremental index search.
 
-Turbo Rust makes topic lookup available on plain F1 and provides Left for going back. A [built-in index](src/help/mod.rs) maps spellings to short explanations, code examples and related topics. It recognizes macro names including the exclamation mark and the `?` operator. It works with an unsaved buffer, without a compiler, a network connection or a separate documentation installation. Resolving a method against the type of its receiver would require deeper language support.
+Turbo Rust makes topic lookup available on plain F1 and provides Left for going back. A [built-in index](src/help/mod.rs) maps spellings to short explanations, code examples and related topics. It recognizes macro names including the exclamation mark and the `?` operator. It works with an unsaved buffer, without a compiler, a network connection or a separate documentation installation.
+
+For semantic navigation the [Search menu](src/navigation.rs) starts a local rust-analyzer on the first lookup. The IDE waits for the [server status notification](https://rust-analyzer.github.io/book/contributing/lsp-extensions.html#server-status) before querying a new workspace. It synchronizes buffers at lookup time and converts between editor columns and UTF-16 offsets. Definition jumps and selected references share a per-workspace history of up to 100 positions. Switching projects drops both history and server.
 
 ## Files, directories and Make
 

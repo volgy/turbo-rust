@@ -8,7 +8,9 @@ mod editor;
 mod help;
 mod menu;
 mod mouse;
+mod navigation;
 mod project;
+mod stdio;
 mod ui;
 
 use create::{Setup, TEMPLATES, Template};
@@ -52,6 +54,8 @@ enum Mode {
     Menu(usize, Option<usize>),
     Browse(Vec<PathBuf>, usize, Browser),
     Recent(Vec<PathBuf>, usize),
+    Lookup(Action, std::time::Instant),
+    Locations(&'static str, Vec<navigation::Location>, usize),
     Create(Setup),
     Switch(PathBuf, Option<Template>),
     Position(Rect, bool),
@@ -70,6 +74,8 @@ struct App {
     windows: Vec<Editor>,
     active: usize,
     mode: Mode,
+    analyzer: Option<navigation::Server>,
+    history: Vec<navigation::Location>,
     clipboard: String,
     report: Report,
     debug: debug::Debugger,
@@ -109,6 +115,8 @@ impl App {
             windows: vec![],
             active: 0,
             mode: Mode::Edit,
+            analyzer: None,
+            history: vec![],
             clipboard: String::new(),
             report: Report::default(),
             debug: debug::Debugger::default(),
@@ -259,6 +267,13 @@ impl App {
         }
         let current = self.windows.get_mut(self.active);
         match action {
+            Definition | References => self.lookup(action)?,
+            Back => {
+                let Some(last) = self.history.pop() else {
+                    return Err(io::Error::other("No previous location"));
+                };
+                self.visit(&last, false)?;
+            }
             Breakpoint => {
                 if let Some(w) = current {
                     let line = w.text.cursor().0 + 1;
@@ -594,6 +609,21 @@ impl App {
                     self.mode = Mode::Create(setup);
                 }
             },
+            Mode::Lookup(action, start) => {
+                if key.code == Esc {
+                    self.analyzer = None;
+                } else {
+                    self.mode = Mode::Lookup(action, start);
+                }
+            }
+            Mode::Locations(title, locations, i) => match key.code {
+                Esc => {}
+                Enter => self.visit(&locations[i], true)?,
+                _ => {
+                    let next = navigate(key, i, locations.len());
+                    self.mode = Mode::Locations(title, locations, next);
+                }
+            },
             Mode::Recent(roots, i) => match key.code {
                 Esc => {}
                 Enter => self.request_switch(roots[i].clone(), None)?,
@@ -747,6 +777,10 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
                 mouse.cancel_drag();
             }
         }
+        if let Err(e) = app.poll_lookup() {
+            app.analyzer = None;
+            app.mode = Mode::Info("rust-analyzer".into(), e.to_string(), 0);
+        }
         terminal.draw(|f| ui::draw(f, &mut app, &mut mouse))?;
         if app.console.is_some() || matches!(app.mode, Mode::Screen) {
             app.mode = Mode::Edit;
@@ -780,7 +814,9 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
         } else {
             let event = loop {
                 if app.job.as_ref().is_some_and(|j| j.is_finished())
-                    || ((app.job.is_some() || app.debug.live())
+                    || ((app.job.is_some()
+                        || app.debug.live()
+                        || matches!(app.mode, Mode::Lookup(..)))
                         && !event::poll(Duration::from_millis(50))?)
                 {
                     break None;

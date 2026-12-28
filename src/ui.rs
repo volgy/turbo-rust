@@ -43,6 +43,9 @@ Shift+arrows  Select text       Ctrl+A  Select all
 Ctrl+X/C/V    Cut, copy, paste (IDE clipboard)
 Ctrl+Z/Y      Undo, redo        Ctrl+F  Find
 Ctrl+L        Search again      Esc P T  Choose target
+F12           Definition        Esc S D
+Shift+F12     References        Esc S R
+Ctrl+F12      Back              Esc S B
 
 Alt+F9        Check             F9      Make
 Ctrl+F9       Run / Continue    Esc R T  Test package
@@ -480,6 +483,20 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                     f.render_widget(Paragraph::new(Line::from(line)).style(style), item_rect);
                 }
             }
+        }
+        Mode::Lookup(..) => {
+            let inner = panel(f, mouse, centered(area, 38, 3), "rust-analyzer");
+            f.render_widget(Paragraph::new("Looking up symbol...").style(bar()), inner);
+            status = buttons(
+                mouse,
+                footer,
+                &[(" Esc", " Cancel", Hit::Key(KeyCode::Esc))],
+            );
+        }
+        Mode::Locations(title, items, i) => {
+            let names = items.iter().map(|p| p.label(&app.project.root)).collect();
+            choices(f, mouse, title, names, *i);
+            status = list_controls(mouse, footer);
         }
         Mode::Choose(i) => {
             let names = app.project.targets.iter().map(|t| t.label()).collect();

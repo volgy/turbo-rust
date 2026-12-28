@@ -70,6 +70,18 @@ An explicit binary, library or example entry file selects that target. Otherwise
 
 **File → New** takes a file path relative to the workspace root or an absolute path. Its parent directory must exist. The file is created on save. With **F3**, use the arrows and Enter to visit directories and open files. Browsing leaves Cargo's working directory at the workspace root. To switch workspaces, choose **Project → Open project** (**Esc P O**) and open its `Cargo.toml`, or pick one of the last ten other workspaces from **Project → Recent projects** (**Esc P R**). If any window has edits, choose Save, Discard or Cancel.
 
+## Follow a Rust symbol
+
+Open `cargo run -- examples/steps.rs` and put the cursor on `double` in the line starting with `let first`.
+
+1. **F12** or **Esc S D** jumps to the function definition.
+2. **Shift+F12** or **Esc S R** lists both calls. Click a row or use the arrows and Enter.
+3. **Ctrl+F12** or **Esc S B** returns to the last location. Repeat to retrace your steps.
+
+These Search commands start a local `rust-analyzer` on demand. With rustup, install it using `rustup component add rust-analyzer`, or set `TURBO_RUST_ANALYZER` to the executable. The first lookup can take a few seconds. **Esc** cancels it. Open buffers participate without saving. Navigation leaves the selected Cargo target alone.
+
+Use a trusted workspace. The client disables build scripts, procedural macro expansion and checks on save, so generated symbols can be missing. Finish a build or reset an active debug session before starting a lookup. F1 help works independently.
+
 ## Arrange your desktop
 
 Open a second file with **Project → Manifest** (**Esc P M**). Try **Esc W T** to tile both editors or **Esc W A** to cascade them. Click a visible window to bring it forward. Drag its title to move it or its lower-right corner to resize it. A full-width window needs to be shrunk before it can move sideways.
@@ -124,6 +136,8 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 | Tile / cascade | Shift+F5 / menu | Esc W T / Esc W A |
 | Size/Move | Ctrl+F5 | Esc W S |
 | Find / repeat | Ctrl+F / Ctrl+L | Esc S F / Esc S A |
+| Definition / references | F12 / Shift+F12 | Esc S D / Esc S R |
+| Previous source location | Ctrl+F12 | Esc S B |
 | Zoom / next window | F5 / F6 | Esc W Z / Esc W N |
 | Close window | Alt+F3 | Esc W C |
 | Select target | | Esc P T |
@@ -202,9 +216,9 @@ For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Ru
 
 ## Scope
 
-The editor uses simple line-based Rust coloring. The debugger supports stepping, breakpoints and inspection of the stopped thread. There is no language server or standalone-file compilation. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
+The editor uses simple line-based Rust coloring. The debugger supports stepping, breakpoints and inspection of the stopped thread. Language server support covers definition and reference lookup. Compilation requires a Cargo project. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
 
-Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display. With permission to debug a local child process, run the optional integration test using `cargo test live_lldb_steps -- --ignored`.
+Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display. With rust-analyzer installed, run `cargo test live_analyzer -- --ignored` for cross-module navigation. With permission to debug a local child process, run the optional integration test using `cargo test live_lldb_steps -- --ignored`.
 
 ## License
 

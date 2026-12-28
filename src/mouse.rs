@@ -75,6 +75,7 @@ impl Mouse {
                     (
                         Mode::Browse(..)
                         | Mode::Recent(..)
+                        | Mode::Locations(..)
                         | Mode::Choose(_)
                         | Mode::Help(_)
                         | Mode::Info(..)
@@ -189,6 +190,7 @@ impl Mouse {
                     Some(Hit::Choice(i)) => {
                         if let Mode::Browse(_, index, _)
                         | Mode::Recent(_, index)
+                        | Mode::Locations(_, _, index)
                         | Mode::Choose(index) = &mut app.mode
                         {
                             *index = i;
