@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 mod create;
 mod desktop;
 mod editor;
@@ -243,6 +246,19 @@ impl App {
             Help => self.mode = Mode::Help(help::Help::open(current.as_deref())),
             HelpIndex => self.mode = Mode::Help(help::Help::open(None)),
             Keys => self.mode = Mode::Info("Turbo Rust  •  Keys".into(), ui::HELP.into(), 0),
+            License => {
+                self.mode = Mode::Info(
+                    "Turbo Rust  •  License".into(),
+                    concat!(
+                        "Copyright (C) 2026 Peter Volgyesi and contributors\n\n",
+                        "You may redistribute and modify Turbo Rust and BGI under the GNU ",
+                        "General Public License, version 3 only. They come without warranty.\n\n",
+                        include_str!("../LICENSE")
+                    )
+                    .into(),
+                    0,
+                )
+            }
             InspectKey => self.mode = Mode::Inspect(None),
             OpenMenu(i) => self.mode = Mode::Menu(i, Some(0)),
             Window(i) => {
@@ -605,7 +621,8 @@ impl App {
             },
             Mode::Info(title, msg, scroll) => {
                 if !matches!(key.code, Esc | Enter | F(1)) {
-                    let row = navigate(key, scroll as usize, msg.lines().count().max(1));
+                    // The renderer knows how many rows the wrapped text occupies.
+                    let row = navigate(key, scroll as usize, u16::MAX as usize + 1);
                     self.mode = Mode::Info(title, msg, row as u16);
                 }
             }

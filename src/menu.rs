@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 use ratatui::crossterm::event::{KeyCode, KeyCode::*, KeyEvent, KeyModifiers as Mod};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +40,7 @@ pub enum Action {
     HelpIndex,
     Keys,
     InspectKey,
+    License,
     OpenMenu(usize),
     Window(usize),
 }
@@ -199,6 +203,12 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 "Inspect key...",
                 "",
                 "See what the terminal sends without running the command",
+            ),
+            (
+                License,
+                "License...",
+                "",
+                "Read the GPLv3 license and warranty notice",
             ),
         ],
     ),

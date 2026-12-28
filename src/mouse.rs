@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 use crate::{
     App, Mode,
     menu::{Action, MENUS},

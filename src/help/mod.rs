@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A small offline reference. Look up the spelling at the caret, without
 //! starting a compiler or requiring a working Cargo project.
 mod bgi;

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 use crate::{
     App, Browser, Mode,
     create::TEMPLATES,
@@ -423,21 +426,22 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         Mode::Info(title, msg, scroll) => {
             let r = centered(area, 76, msg.lines().count().clamp(6, 22) as u16 + 4);
             let inner = panel(f, mouse, r, title);
-            f.render_widget(
-                Paragraph::new(msg.as_str())
-                    .wrap(Wrap { trim: false })
-                    .scroll((*scroll, 0))
-                    .style(bar()),
-                inner,
-            );
+            let text = Paragraph::new(msg.as_str())
+                .wrap(Wrap { trim: false })
+                .style(bar());
+            let last = text
+                .line_count(inner.width)
+                .saturating_sub(inner.height as usize);
+            *scroll = (*scroll as usize).min(last) as u16;
+            f.render_widget(text.scroll((*scroll, 0)), inner);
             status = buttons(
                 mouse,
                 footer,
                 &[
                     (" ↑", " Up  ", Hit::Key(KeyCode::Up)),
                     (" ↓", " Down  ", Hit::Key(KeyCode::Down)),
-                    (" PgUp", "  ", Hit::Key(KeyCode::PageUp)),
-                    (" PgDn", "  ", Hit::Key(KeyCode::PageDown)),
+                    (" PgUp", " ", Hit::Key(KeyCode::PageUp)),
+                    (" PgDn", " ", Hit::Key(KeyCode::PageDown)),
                     (" Esc", " Return", Hit::Key(KeyCode::Esc)),
                 ],
             );

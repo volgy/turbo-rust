@@ -28,7 +28,7 @@ cargo run -- bgi/examples/scope.rs
 2. Use **F3** to choose a parent folder. Select **[ Use this folder ]**, type a new project name and press **Enter**. You can also type a path such as `~/projects/scope` if the parent exists.
 3. Press **Esc R R** to run the console greeting or see a yellow circle in a blue graphics window. For a library, press **Esc R T** to run its tests.
 
-A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The graphics template copies the local BGI crate and its licenses into `vendor/bgi` when available. If the build's source checkout is unavailable, it uses a pinned GitHub revision. The first build may need network access.
+A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The graphics template copies the local BGI crate and its GPLv3 license into `vendor/bgi` when available. If the build's source checkout is unavailable, it uses a pinned GitHub revision. The first build may need network access.
 
 ## Open your own project
 
@@ -149,8 +149,12 @@ Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D w
 
 ## License
 
-You may use Turbo Rust and the BGI crate, including their examples and documentation, under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your option.
+Copyright (C) 2026 Peter Volgyesi and contributors.
 
-Unless you explicitly state otherwise, contributions you intentionally submit for inclusion in this project are offered under both licenses on the same terms.
+Turbo Rust and the [BGI crate](bgi/LICENSE), including their examples and documentation, are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may redistribute and modify them under those terms. They come without warranty. In the IDE, choose **Help → License** (**Esc H L**) to read the full license offline.
+
+Using Turbo Rust to edit or build your own code does not by itself put that code under the GPL. The graphics template links your program with BGI. If you distribute the combined program, follow the GPLv3 terms, including the requirements for providing corresponding source code.
+
+Unless you explicitly state otherwise, contributions you intentionally submit for inclusion in this project are offered under the same license.
 
 The Turbo Rust name and [crab logo](assets/turbo-rust.png) have a separate [branding policy](BRANDING.md).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 use ratatui::layout::Rect;
 use ratatui_textarea::CursorMove;
 use serde::{Deserialize, Serialize};

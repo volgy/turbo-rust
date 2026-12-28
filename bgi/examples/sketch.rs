@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Drag to draw a continuous stroke. Releasing the mouse lifts the pen.
 use bgi::*;
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Peter Volgyesi and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -120,7 +123,7 @@ fn graphics_dependency(root: &Path) -> io::Result<String> {
     }
     let vendor = root.join("vendor/bgi");
     fs::create_dir_all(vendor.join("src"))?;
-    for file in ["Cargo.toml", "src/lib.rs", "LICENSE-MIT", "LICENSE-APACHE"] {
+    for file in ["Cargo.toml", "src/lib.rs", "LICENSE"] {
         fs::copy(source.join(file), vendor.join(file))?;
     }
     Ok("bgi = { path = \"vendor/bgi\" }\n".into())
@@ -168,7 +171,10 @@ mod tests {
                     .join("bgi/Cargo.toml")
                     .is_file()
                 {
-                    assert!(dest.join("vendor/bgi/LICENSE-MIT").is_file());
+                    assert_eq!(
+                        fs::read_to_string(dest.join("vendor/bgi/LICENSE"))?,
+                        include_str!("../LICENSE")
+                    );
                 } else {
                     assert!(fs::read_to_string(dest.join("Cargo.toml"))?.contains("rev = "));
                 }
