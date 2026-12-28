@@ -369,12 +369,6 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                     r,
                 );
             }
-            if let Some(msg) = &setup.error {
-                f.render_widget(
-                    Paragraph::new(msg.as_str()).style(colors(RED, SILVER)),
-                    row(inner, inner.y + 3),
-                );
-            }
             let dir = row(inner, inner.y + 4);
             mouse.register(dir, Hit::Key(KeyCode::F(3)));
             let mut parent = dir;
@@ -392,7 +386,10 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                 parent,
             );
             f.render_widget(
-                Paragraph::new("Project name or path").style(bar()),
+                match &setup.error {
+                    Some(msg) => Paragraph::new(msg.as_str()).style(colors(RED, SILVER)),
+                    None => Paragraph::new("Project name or path").style(bar()),
+                },
                 row(inner, inner.y + 5),
             );
             let input = Line::from(vec![setup.name.as_str().into(), " ".bg(WHITE)]);

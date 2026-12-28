@@ -326,6 +326,14 @@ mod tests {
         for key in [KeyCode::Enter, KeyCode::F(3), KeyCode::Esc] {
             assert!(mouse.regions.iter().any(|(_, hit)| *hit == Hit::Key(key)));
         }
+        for index in 0..crate::create::TEMPLATES.len() {
+            assert!(
+                mouse
+                    .regions
+                    .iter()
+                    .any(|(_, hit)| matches!(hit, Hit::Template(i) if *i==index))
+            );
+        }
         app.action(Action::Zoom).unwrap();
         terminal
             .draw(|frame| ui::draw(frame, &mut app, &mut mouse))

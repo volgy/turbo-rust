@@ -60,9 +60,9 @@ pub(super) const TOPICS: &[Topic] = &[
     ),
     topic(
         "Color PALETTE getmaxcolor BLACK BLUE GREEN CYAN RED MAGENTA BROWN LIGHTGRAY DARKGRAY LIGHTBLUE LIGHTGREEN LIGHTCYAN LIGHTRED LIGHTMAGENTA YELLOW WHITE",
-        "PALETTE contains the 16 drawing colors in order from BLACK to WHITE. getmaxcolor returns WHITE. Index the array to pick a color by number.",
+        "BGI and Crt each define 16 colors in PALETTE from BLACK to WHITE. Use setcolor in BGI or textcolor in Crt. BGI getmaxcolor returns WHITE.",
         "g.setcolor(PALETTE[14]);\nassert_eq!(g.getcolor(), YELLOW);",
-        &["setcolor", "setbkcolor", "bar"],
+        &["setcolor", "textcolor"],
     ),
     topic(
         "setcolor getcolor",

@@ -37,7 +37,7 @@ The Pascal model is the better fit here. Its [primary file](https://www.bitsaver
 | Ctrl+F9 ran the program. Alt+F5 showed its output. | [Cargo run](https://doc.rust-lang.org/cargo/commands/cargo-run.html) gets the terminal. User Screen leaves the alternate screen to show terminal history. Run → Test invokes package tests. |
 | Alt+F7 and Alt+F8 navigated compiler messages. | Read [Cargo JSON messages](https://doc.rust-lang.org/cargo/reference/external-tools.html) and use rustc's primary source span. Keep the rendered explanation in the log. |
 
-**File → New project** creates a [Cargo project](src/create.rs) in a temporary workspace. This keeps Cargo from registering a new project in an unrelated parent workspace. The result has its own `[workspace]` and can move independently. The graphics template supplies a small example with a BGI dependency. **Project → Open project** and **Recent projects** switch workspaces after resolving unsaved edits.
+**File → New project** creates a [Cargo project](src/create.rs) in a temporary workspace. This keeps Cargo from registering a new project in an unrelated parent workspace. The result has its own `[workspace]` and can move independently. The BGI and Crt templates supply a small example and its library. **Project → Open project** and **Recent projects** switch workspaces after resolving unsaved edits.
 
 The prototype uses Ratatui and a text area widget. It calls the installed Cargo executable with arguments, and it never writes a duplicate project description. [Project discovery and diagnostics](src/project.rs) are independent of [screen rendering](src/ui.rs).
 

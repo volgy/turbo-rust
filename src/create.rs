@@ -14,8 +14,14 @@ pub enum Template {
     Console,
     Graphics,
     Library,
+    Crt,
 }
-pub const TEMPLATES: [Template; 3] = [Template::Console, Template::Graphics, Template::Library];
+pub const TEMPLATES: [Template; 4] = [
+    Template::Console,
+    Template::Graphics,
+    Template::Library,
+    Template::Crt,
+];
 
 pub struct Setup {
     pub directory: PathBuf,
@@ -45,6 +51,7 @@ impl Template {
             Self::Console => "Console application",
             Self::Graphics => "BGI graphics application",
             Self::Library => "Rust library",
+            Self::Crt => "Crt text application",
         }
     }
 
@@ -94,13 +101,18 @@ impl Template {
         }
         let manifest = staged.join("Cargo.toml");
         let mut toml = fs::read_to_string(&manifest)?;
-        if self == Self::Graphics {
-            toml.push_str(&graphics_dependency(&staged)?);
-            fs::write(staged.join("src/main.rs"), GRAPHICS)?;
+        let starter = match self {
+            Self::Graphics => Some(("bgi", GRAPHICS)),
+            Self::Crt => Some(("crt", CRT)),
+            _ => None,
+        };
+        if let Some((name, program)) = starter {
+            toml.push_str(&dependency(&staged, name)?);
+            fs::write(staged.join("src/main.rs"), program)?;
         }
         toml.push_str("\n[workspace]\n");
-        if self == Self::Graphics {
-            toml.push_str("exclude = [\"vendor/bgi\"]\n");
+        if let Some((name, _)) = starter {
+            toml.push_str(&format!("exclude = [\"vendor/{name}\"]\n"));
         }
         fs::write(manifest, toml)?;
         fs::write(staged.join(".gitignore"), "/target\n")?;
@@ -115,19 +127,39 @@ impl Template {
     }
 }
 
-fn graphics_dependency(root: &Path) -> io::Result<String> {
+fn dependency(root: &Path, name: &str) -> io::Result<String> {
     // A source checkout can supply a portable copy without a network fetch.
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("bgi");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
     if !source.join("Cargo.toml").is_file() {
-        return Ok("bgi = { git = \"https://github.com/volgy/turbo-rust.git\", rev = \"fa7514cc81f87d7899bc5fdca4c769a25e2057c1\" }\n".into());
+        const REV: &str = "e55701e868b7b3264376f433394aff1a7330d4bb";
+        return Ok(format!(
+            "{name} = {{ git = \"https://github.com/volgy/turbo-rust.git\", rev = \"{REV}\" }}\n"
+        ));
     }
-    let vendor = root.join("vendor/bgi");
+    let vendor = root.join("vendor").join(name);
     fs::create_dir_all(vendor.join("src"))?;
     for file in ["Cargo.toml", "src/lib.rs", "LICENSE"] {
         fs::copy(source.join(file), vendor.join(file))?;
     }
-    Ok("bgi = { path = \"vendor/bgi\" }\n".into())
+    Ok(format!("{name} = {{ path = \"vendor/{name}\" }}\n"))
 }
+
+const CRT: &str = r#"use crt::*;
+
+fn main() -> std::io::Result<()> {
+    let mut screen = initcrt()?;
+    screen.textbackground(BLUE)?;
+    screen.clrscr()?;
+    screen.textcolor(YELLOW)?;
+    screen.gotoxy(3, 2)?;
+    screen.write("Hello, Turbo Rust!")?;
+    screen.gotoxy(3, 4)?;
+    screen.textcolor(WHITE)?;
+    screen.write("Press Esc to exit")?;
+    while screen.readkey()? != KeyCode::Esc {}
+    Ok(())
+}
+"#;
 
 const GRAPHICS: &str = r#"use bgi::*;
 
@@ -156,6 +188,7 @@ mod tests {
             (Template::Console, "my-console", "--bin"),
             (Template::Library, "my-library", "--lib"),
             (Template::Graphics, "my-graphics", "--bin"),
+            (Template::Crt, "my-crt", "--bin"),
         ] {
             let dest = temp.path().join(name);
             template.create(&dest)?;
@@ -165,14 +198,19 @@ mod tests {
             assert_eq!(target.name.replace('_', "-"), name);
             assert_eq!(target.flag, kind);
             assert_eq!(p.targets.len(), 1);
-            if template == Template::Graphics {
-                assert!(fs::read_to_string(&target.source)?.contains("initgraph()"));
+            if let Some((library, init)) = match template {
+                Template::Graphics => Some(("bgi", "initgraph()")),
+                Template::Crt => Some(("crt", "initcrt()")),
+                _ => None,
+            } {
+                assert!(fs::read_to_string(&target.source)?.contains(init));
                 if Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("bgi/Cargo.toml")
+                    .join(library)
+                    .join("Cargo.toml")
                     .is_file()
                 {
                     assert_eq!(
-                        fs::read_to_string(dest.join("vendor/bgi/LICENSE"))?,
+                        fs::read_to_string(dest.join("vendor").join(library).join("LICENSE"))?,
                         include_str!("../LICENSE")
                     );
                 } else {

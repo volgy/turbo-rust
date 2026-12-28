@@ -4,6 +4,7 @@
 //! A small offline reference. Look up the spelling at the caret, without
 //! starting a compiler or requiring a working Cargo project.
 mod bgi;
+mod crt;
 mod rust;
 
 use crate::{Editor, navigate};
@@ -40,7 +41,11 @@ pub struct Entry {
 
 static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let mut entries = vec![];
-    for (section, topics) in [("Rust", rust::TOPICS), ("BGI", bgi::TOPICS)] {
+    for (section, topics) in [
+        ("Rust", rust::TOPICS),
+        ("BGI", bgi::TOPICS),
+        ("Crt", crt::TOPICS),
+    ] {
         for t in topics {
             for name in t.words.split_ascii_whitespace() {
                 entries.push(Entry {

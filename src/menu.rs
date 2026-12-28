@@ -70,7 +70,7 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 NewProject,
                 "New &project...",
                 "",
-                "Create a console program, BGI app or library",
+                "Create a console, BGI, Crt or library project",
             ),
             (Save, "Save", "F2", "Write the active window to disk"),
             (Quit, "E&xit", "Alt+X", "Leave Turbo Rust"),
@@ -275,7 +275,7 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 HelpIndex,
                 "Inde&x...",
                 "Shift+F1",
-                "Search the Rust and BGI reference",
+                "Search the Rust, BGI and Crt reference",
             ),
             (Keys, "Keys...", "", "Show Turbo Rust keyboard help"),
             (

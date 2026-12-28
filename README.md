@@ -51,11 +51,11 @@ Watch expressions are saved per workspace and automatically evaluated at each st
 
 ## Create a project inside Turbo Rust
 
-1. Choose **File → New project** (**Esc F P**). Select **Console application**, **BGI graphics application**, or **Rust library** with the arrows or mouse.
+1. Choose **File → New project** (**Esc F P**). Select **Console application**, **BGI graphics application**, **Rust library**, or **Crt text application** with the arrows or mouse.
 2. Use **F3** to choose a parent folder. Select **[ Use this folder ]**, type a new project name and press **Enter**. You can also type a path such as `~/projects/scope` if the parent exists.
-3. Press **Esc R R** to run the console greeting or see a yellow circle in a blue graphics window. For a library, press **Esc R T** to run its tests.
+3. Press **Esc R R** to run the console greeting, the interactive Crt greeting, or the BGI circle demo. For a library, press **Esc R T** to run its tests.
 
-A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The graphics template copies the local BGI crate and its GPLv3 license into `vendor/bgi` when available. If the build's source checkout is unavailable, it uses a pinned GitHub revision. The first build may need network access.
+A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The BGI and Crt templates copy the local crate and its GPLv3 license into `vendor/bgi` or `vendor/crt` when available. If the source checkout is unavailable, these templates use a pinned GitHub revision. The first build may need network access.
 
 ## Open your own project
 
@@ -99,7 +99,7 @@ In the oscilloscope example, put the cursor on `lineto` and press **F1** or **Es
 - Click a related topic or use **Tab** and **Enter**. **Left** or **Alt+F1** returns to the previous page. Scroll with the wheel, arrows or Page Up and Page Down.
 - **Esc H K** opens the keyboard reference. **Esc H I** still opens the key inspector.
 
-The reference is bundled with the IDE and works offline. It covers common Rust syntax, types and macros, plus the BGI API. Lookup uses spelling alone, so a method such as `map` can have a different meaning on your type. Unknown names open the index.
+The reference is bundled with the IDE and works offline. It covers common Rust syntax, types and macros, plus the BGI and Crt APIs. Lookup uses spelling alone, so a method such as `map` can have a different meaning on your type. Unknown names open the index.
 
 ## Keyboard
 
