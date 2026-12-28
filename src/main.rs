@@ -1,15 +1,19 @@
+mod create;
+mod desktop;
 mod editor;
 mod menu;
 mod mouse;
 mod project;
 mod ui;
 
+use create::{Setup, TEMPLATES, Template};
 use editor::Editor;
 use menu::{
     Action::{self, *},
     MENUS, mnemonic,
 };
 use project::{Project, Report};
+use ratatui::layout::Rect;
 use ratatui::{
     DefaultTerminal,
     crossterm::{
@@ -32,10 +36,20 @@ use std::{
     time::Duration,
 };
 
+enum Browser {
+    File,
+    Project,
+    Folder(Setup),
+}
+
 enum Mode {
     Edit,
     Menu(usize, Option<usize>),
-    Browse(Vec<PathBuf>, usize),
+    Browse(Vec<PathBuf>, usize, Browser),
+    Recent(Vec<PathBuf>, usize),
+    Create(Setup),
+    Switch(PathBuf, Option<Template>),
+    Position(Rect, bool),
     Choose(usize),
     Prompt(Action, String),
     Confirm(Action),
@@ -52,6 +66,9 @@ struct App {
     clipboard: String,
     report: Report,
     zoom: bool,
+    tiled: bool,
+    area: Rect,
+    state_dir: Option<PathBuf>,
     job: Option<JoinHandle<io::Result<Report>>>,
     console: Option<Command>,
     quit: bool,
@@ -87,6 +104,9 @@ impl App {
             clipboard: String::new(),
             report: Report::default(),
             zoom: false,
+            tiled: false,
+            area: Rect::new(0, 1, 80, 18),
+            state_dir: None,
             job: None,
             console: None,
             quit: false,
@@ -96,7 +116,9 @@ impl App {
         } else if let Some(t) = app.project.target() {
             app.open(&t.source.clone())?;
         } else if app.project.targets.is_empty() {
-            app.browse(&start)?;
+            if !app.project.root.join("Cargo.toml").exists() {
+                notice = "No project  •  File > New project".into();
+            }
         } else {
             app.mode = Mode::Choose(0);
         }
@@ -111,15 +133,15 @@ impl App {
     fn open(&mut self, path: &Path) -> io::Result<()> {
         let path = path.canonicalize()?;
         if let Some(i) = self.windows.iter().position(|w| w.path == path) {
-            self.active = i;
+            self.focus(i);
         } else {
             self.windows.push(Editor::open(&path)?);
-            self.active = self.windows.len() - 1;
+            self.focus(self.windows.len() - 1);
         }
         Ok(())
     }
 
-    fn browse(&mut self, dir: &Path) -> io::Result<()> {
+    fn browse(&mut self, dir: &Path, purpose: Browser) -> io::Result<()> {
         let mut paths = fs::read_dir(dir)?
             .flatten()
             .map(|e| e.path())
@@ -130,9 +152,44 @@ impl App {
                 )
             })
             .collect::<Vec<_>>();
+        match &purpose {
+            Browser::File => {}
+            Browser::Project => paths.retain(|p| p.is_dir() || p.ends_with("Cargo.toml")),
+            Browser::Folder(_) => paths.retain(|p| p.is_dir()),
+        }
         paths.sort_by_cached_key(|p| (!p.is_dir(), p.clone()));
         paths.insert(0, dir.join(".."));
-        self.mode = Mode::Browse(paths, 0);
+        if matches!(purpose, Browser::Folder(_)) {
+            paths.insert(0, dir.to_owned());
+        }
+        self.mode = Mode::Browse(paths, 0, purpose);
+        Ok(())
+    }
+
+    fn request_switch(&mut self, path: PathBuf, template: Option<Template>) -> io::Result<()> {
+        if self.windows.iter().any(|w| w.dirty) {
+            self.mode = Mode::Switch(path, template);
+            return Ok(());
+        }
+        self.switch(path, template)
+    }
+
+    fn switch(&mut self, path: PathBuf, template: Option<Template>) -> io::Result<()> {
+        if let Some(t) = template {
+            t.create(&path)?;
+        }
+        let mut next = Self::new(&path)?;
+        if next.project.targets.is_empty() {
+            return Err(io::Error::other(next.report.status));
+        }
+        let saved = self.save_desktop();
+        next.state_dir = self.state_dir.clone();
+        next.restore_desktop(None);
+        if let Err(e) = saved {
+            next.report.status = format!("Could not save previous desktop: {e}");
+        }
+        next.clipboard = std::mem::take(&mut self.clipboard);
+        *self = next;
         Ok(())
     }
 
@@ -148,7 +205,15 @@ impl App {
             self.quit = true;
         } else if !self.windows.is_empty() {
             self.windows.remove(self.active);
-            self.active = self.active.min(self.windows.len().saturating_sub(1));
+            self.active = self
+                .windows
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, w)| w.layer)
+                .map_or(0, |(i, _)| i);
+            if self.windows.is_empty() {
+                self.zoom = false;
+            }
         }
     }
 
@@ -178,14 +243,44 @@ impl App {
             OpenMenu(i) => self.mode = Mode::Menu(i, Some(0)),
             Window(i) => {
                 if i < self.windows.len() {
-                    self.active = i;
+                    self.focus(i);
                 }
             }
             Log => self.mode = Mode::Info("Messages".into(), self.report.log.clone(), 0),
             UserScreen => self.mode = Mode::Screen,
-            Zoom => self.zoom = !self.zoom,
+            Zoom if current.is_some() => self.zoom = !self.zoom,
+            Tile | Cascade => self.arrange(action == Tile),
+            MoveSize if current.is_some() => {
+                self.mode = Mode::Position(self.window_rect(self.active), self.zoom);
+                self.zoom = false;
+            }
+            NewProject | OpenProject | RecentProjects if self.job.is_some() => {
+                return Err(io::Error::other("Wait for Cargo before switching projects"));
+            }
+            NewProject => {
+                self.mode = Mode::Create(Setup {
+                    directory: self.project.root.clone(),
+                    name: String::new(),
+                    template: 0,
+                    error: None,
+                })
+            }
+            RecentProjects => {
+                let roots = self.recent_projects();
+                self.mode = if roots.is_empty() {
+                    Mode::Info(
+                        "Recent projects".into(),
+                        "No other saved projects yet.".into(),
+                        0,
+                    )
+                } else {
+                    Mode::Recent(roots, 0)
+                };
+            }
+            OpenProject => self.browse(&self.project.root.clone(), Browser::Project)?,
+            Next if current.is_some() => self.focus((self.active + 1) % self.windows.len()),
             New | Find => self.mode = Mode::Prompt(action, String::new()),
-            Open => self.browse(&self.project.root.clone())?,
+            Open => self.browse(&self.project.root.clone(), Browser::File)?,
             Manifest => self.open(&self.project.root.join("Cargo.toml"))?,
             Targets | Release if self.job.is_some() => {
                 return Err(io::Error::other(
@@ -252,7 +347,6 @@ impl App {
                 let Some(w) = current else { return Ok(()) };
                 let text = &mut w.text;
                 match action {
-                    Next => self.active = (self.active + 1) % self.windows.len(),
                     Save => w.save()?,
                     Undo => w.dirty |= text.undo(),
                     Redo => w.dirty |= text.redo(),
@@ -293,7 +387,7 @@ impl App {
                 return Err(io::Error::other("File already exists. Use Open."));
             }
             self.windows.push(Editor::new(path, None));
-            self.active = self.windows.len() - 1;
+            self.focus(self.windows.len() - 1);
         } else if let Some(w) = self.windows.get_mut(self.active) {
             w.text
                 .set_search_pattern(regex::escape(&s))
@@ -374,14 +468,104 @@ impl App {
                 }
                 _ => self.mode = Mode::Choose(navigate(key, i, self.project.targets.len())),
             },
-            Mode::Browse(paths, i) => match key.code {
+            Mode::Position(rect, was_zoomed) => match key.code {
+                Esc => self.zoom = was_zoomed,
+                Enter => self.position(rect),
+                code => {
+                    let (dx, dy) = match code {
+                        Left => (-1, 0),
+                        Right => (1, 0),
+                        Up => (0, -1),
+                        Down => (0, 1),
+                        _ => (0, 0),
+                    };
+                    self.mode = Mode::Position(
+                        desktop::adjust(
+                            rect,
+                            self.area,
+                            key.modifiers.contains(KeyModifiers::SHIFT),
+                            dx,
+                            dy,
+                        ),
+                        was_zoomed,
+                    );
+                }
+            },
+            Mode::Create(mut setup) => match key.code {
                 Esc => {}
-                Enter if paths[i].is_dir() => self.browse(&paths[i].canonicalize()?)?,
+                F(3) => self.browse(&setup.directory.clone(), Browser::Folder(setup))?,
+                Enter => {
+                    let result = setup.destination().and_then(|path| {
+                        self.request_switch(path, Some(TEMPLATES[setup.template]))
+                    });
+                    if let Err(e) = result {
+                        setup.error = Some(
+                            e.to_string()
+                                .lines()
+                                .next()
+                                .unwrap_or("Cannot create project")
+                                .into(),
+                        );
+                        self.mode = Mode::Create(setup);
+                    }
+                }
+                _ => {
+                    setup.error = None;
+                    match key.code {
+                        Up | BackTab => {
+                            setup.template =
+                                (setup.template + TEMPLATES.len() - 1) % TEMPLATES.len()
+                        }
+                        Down | Tab => setup.template = (setup.template + 1) % TEMPLATES.len(),
+                        Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                            setup.name.push(c)
+                        }
+                        Backspace => {
+                            setup.name.pop();
+                        }
+                        _ => {}
+                    }
+                    self.mode = Mode::Create(setup);
+                }
+            },
+            Mode::Recent(roots, i) => match key.code {
+                Esc => {}
+                Enter => self.request_switch(roots[i].clone(), None)?,
+                _ => {
+                    let next = navigate(key, i, roots.len());
+                    self.mode = Mode::Recent(roots, next);
+                }
+            },
+            Mode::Browse(paths, i, purpose) => match key.code {
+                Esc => {
+                    if let Browser::Folder(setup) = purpose {
+                        self.mode = Mode::Create(setup);
+                    }
+                }
+                Enter if i == 0 && matches!(purpose, Browser::Folder(_)) => {
+                    if let Browser::Folder(mut setup) = purpose {
+                        setup.directory = paths[0].clone();
+                        self.mode = Mode::Create(setup);
+                    }
+                }
+                Enter if paths[i].is_dir() => self.browse(&paths[i].canonicalize()?, purpose)?,
+                Enter if matches!(purpose, Browser::Project) => {
+                    self.request_switch(paths[i].parent().unwrap().to_owned(), None)?
+                }
                 Enter => self.open(&paths[i])?,
                 _ => {
                     let next = navigate(key, i, paths.len());
-                    self.mode = Mode::Browse(paths, next);
+                    self.mode = Mode::Browse(paths, next, purpose);
                 }
+            },
+            Mode::Switch(path, template) => match letter {
+                'y' => {
+                    self.save_all()?;
+                    self.switch(path, template)?;
+                }
+                'n' => self.switch(path, template)?,
+                _ if key.code == Esc => {}
+                _ => self.mode = Mode::Switch(path, template),
             },
             Mode::Confirm(a) => match letter {
                 'y' => {
@@ -427,6 +611,7 @@ impl App {
                     w.dirty |= w.text.insert_str(s);
                 }
             }
+            Mode::Create(setup) => setup.name.push_str(s.lines().next().unwrap_or("")),
             Mode::Prompt(_, line) => line.push_str(s.lines().next().unwrap_or("")),
             _ => {}
         }
@@ -542,7 +727,7 @@ fn run(terminal: &mut DefaultTerminal, mut app: App) -> io::Result<()> {
             app.mode = Mode::Info("Error".into(), e.to_string(), 0);
         }
     }
-    Ok(())
+    app.save_desktop()
 }
 
 fn main() -> io::Result<()> {
@@ -550,7 +735,9 @@ fn main() -> io::Result<()> {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or(env::current_dir()?);
-    let app = App::new(&start)?;
+    let mut app = App::new(&start)?;
+    app.state_dir = desktop::state_dir();
+    app.restore_desktop(start.is_file().then_some(&start));
     ctrlc::set_handler(|| {}).map_err(io::Error::other)?;
     let mut terminal = ratatui::init();
     let result = execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste)
@@ -584,8 +771,23 @@ mod tests {
 
     #[test]
     fn switching_files_keeps_the_selected_example() -> io::Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut app = App::new(&root.join("bgi/examples/scope.rs"))?;
+        // Cargo packages the IDE separately from its sibling BGI crate.
+        let tmp = tempdir()?;
+        let root = tmp.path();
+        fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers=['bgi']\nresolver='3'\n",
+        )?;
+        fs::create_dir_all(root.join("bgi/examples"))?;
+        fs::create_dir(root.join("bgi/src"))?;
+        fs::write(
+            root.join("bgi/Cargo.toml"),
+            "[package]\nname='bgi'\nversion='0.1.0'\nedition='2024'\n",
+        )?;
+        fs::write(root.join("bgi/src/lib.rs"), "")?;
+        let example = root.join("bgi/examples/scope.rs");
+        fs::write(&example, "fn main() {}")?;
+        let mut app = App::new(&example)?;
         app.action(Manifest)?;
         app.action(Next)?;
         assert_eq!(app.windows.len(), 2);

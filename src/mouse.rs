@@ -15,7 +15,9 @@ pub enum Hit {
     Key(KeyCode),
     Item(usize),
     Choice(usize),
-    Editor,
+    Editor(usize),
+    Template(usize),
+    Frame(usize, bool),
     Diagnostic,
     Panel,
 }
@@ -25,6 +27,7 @@ pub struct Mouse {
     // Rebuilt by the renderer, so hit testing uses the exact displayed cells.
     regions: Vec<(Rect, Hit)>,
     pressed: Option<Hit>,
+    drag: Option<(Position, Rect, bool)>,
 }
 
 impl Mouse {
@@ -38,6 +41,7 @@ impl Mouse {
 
     pub fn cancel_drag(&mut self) {
         self.pressed = None;
+        self.drag = None;
     }
 
     pub fn handle(&mut self, app: &mut App, event: MouseEvent) -> io::Result<()> {
@@ -54,35 +58,63 @@ impl Mouse {
         match event.kind {
             ScrollUp | ScrollDown => {
                 let down = event.kind == ScrollDown;
-                match app.mode {
-                    Mode::Edit if hit == Some(Hit::Editor) => {
-                        app.windows[app.active]
-                            .text
-                            .scroll((if down { 1 } else { -1 }, 0));
+                match (&app.mode, hit) {
+                    (Mode::Edit, Some(Hit::Editor(i))) => {
+                        app.windows[i].text.scroll((if down { 1 } else { -1 }, 0));
                     }
-                    Mode::Edit if hit == Some(Hit::Diagnostic) => {
-                        app.jump(if down { 1 } else { -1 })?
-                    }
-                    Mode::Browse(..) | Mode::Choose(_) | Mode::Info(..) | Mode::Menu(..) => {
+                    (Mode::Edit, Some(Hit::Diagnostic)) => app.jump(if down { 1 } else { -1 })?,
+                    (
+                        Mode::Browse(..)
+                        | Mode::Recent(..)
+                        | Mode::Choose(_)
+                        | Mode::Info(..)
+                        | Mode::Menu(..)
+                        | Mode::Create(_),
+                        _,
+                    ) => {
                         app.key(key(if down { KeyCode::Down } else { KeyCode::Up }))?;
                     }
                     _ => {}
                 }
             }
             Down(Left) => {
+                self.drag = None;
                 self.pressed = hit;
                 match hit {
                     Some(Hit::Command(Action::OpenMenu(i))) => {
                         app.action(Action::OpenMenu(i))?;
                     }
-                    Some(Hit::Editor) => {
+                    Some(Hit::Frame(i, resize)) => {
+                        app.focus(i);
+                        self.drag = Some((point, app.window_rect(i), resize));
+                    }
+                    Some(Hit::Editor(i)) => {
+                        app.focus(i);
                         self.place(app, point, event.modifiers.contains(KeyModifiers::SHIFT));
                     }
                     None if !matches!(app.mode, Mode::Edit) => app.key(key(KeyCode::Esc))?,
                     _ => {}
                 }
             }
-            Drag(Left) if self.pressed == Some(Hit::Editor) => self.place(app, point, true),
+            Drag(Left) | Up(Left) if self.drag.is_some() => {
+                let (start, rect, resize) = self.drag.unwrap();
+                if point != start || matches!(event.kind, Drag(_)) {
+                    let r = crate::desktop::adjust(
+                        rect,
+                        app.area,
+                        resize,
+                        i32::from(point.x) - i32::from(start.x),
+                        i32::from(point.y) - i32::from(start.y),
+                    );
+                    app.position(r);
+                }
+                if matches!(event.kind, Up(_)) {
+                    self.cancel_drag();
+                }
+            }
+            Drag(Left) if matches!(self.pressed, Some(Hit::Editor(_))) => {
+                self.place(app, point, true)
+            }
             Drag(Left) | Moved => {
                 if let Mode::Menu(m, Some(item)) = &mut app.mode {
                     match hit {
@@ -97,7 +129,7 @@ impl Mouse {
             }
             Up(Left) => {
                 let pressed = self.pressed.take();
-                if pressed == Some(Hit::Editor) {
+                if matches!(pressed, Some(Hit::Editor(_))) {
                     // A terminal may send a release without intermediate drag events.
                     self.place(app, point, true);
                     return Ok(());
@@ -119,8 +151,16 @@ impl Mouse {
                     Some(Hit::Command(Action::OpenMenu(_))) => {}
                     Some(Hit::Command(a)) => app.action(a)?,
                     Some(Hit::Key(k)) => app.key(key(k))?,
+                    Some(Hit::Template(i)) => {
+                        if let Mode::Create(setup) = &mut app.mode {
+                            setup.template = i;
+                        }
+                    }
                     Some(Hit::Choice(i)) => {
-                        if let Mode::Browse(_, index) | Mode::Choose(index) = &mut app.mode {
+                        if let Mode::Browse(_, index, _)
+                        | Mode::Recent(_, index)
+                        | Mode::Choose(index) = &mut app.mode
+                        {
                             *index = i;
                             app.key(key(KeyCode::Enter))?;
                         }
@@ -135,7 +175,11 @@ impl Mouse {
     }
 
     fn place(&self, app: &mut App, p: Position, extend: bool) {
-        let Some((area, _)) = self.regions.iter().find(|(_, h)| *h == Hit::Editor) else {
+        let Some((area, _)) = self
+            .regions
+            .iter()
+            .find(|(_, h)| *h == Hit::Editor(app.active))
+        else {
             return;
         };
         let text = &mut app.windows[app.active].text;
@@ -217,5 +261,49 @@ mod tests {
             send(&mut app, &mut mouse, kind, 76, 1);
         }
         assert!(app.zoom);
+    }
+
+    #[test]
+    fn drag_inactive_tile_to_resize_then_move_and_raise_it() {
+        let mut app = App::new(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut mouse = Mouse::default();
+        app.action(Action::Manifest).unwrap();
+        app.action(Action::Tile).unwrap();
+        send(&mut app, &mut mouse, Down(Left), 38, 18);
+        send(&mut app, &mut mouse, Drag(Left), 33, 14);
+        send(&mut app, &mut mouse, Up(Left), 33, 14);
+        assert_eq!(app.active, 0);
+        assert_eq!(app.window_rect(0), Rect::new(0, 1, 35, 14));
+        send(&mut app, &mut mouse, Down(Left), 20, 1);
+        send(&mut app, &mut mouse, Up(Left), 34, 3);
+        assert_eq!(app.window_rect(0), Rect::new(14, 3, 35, 14));
+        for (x, expected) in [(44, 0), (55, 1), (44, 1)] {
+            send(&mut app, &mut mouse, Down(Left), x, 5);
+            send(&mut app, &mut mouse, Up(Left), x, 5);
+            assert_eq!(app.active, expected);
+        }
+    }
+
+    #[test]
+    fn smallest_terminal_keeps_project_controls_clickable_and_zoom_uses_messages_area() {
+        let mut app = App::new(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut mouse = Mouse::default();
+        let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
+        app.action(Action::NewProject).unwrap();
+        terminal
+            .draw(|frame| ui::draw(frame, &mut app, &mut mouse))
+            .unwrap();
+        for key in [KeyCode::Enter, KeyCode::F(3), KeyCode::Esc] {
+            assert!(mouse.regions.iter().any(|(_, hit)| *hit == Hit::Key(key)));
+        }
+        app.action(Action::Zoom).unwrap();
+        terminal
+            .draw(|frame| ui::draw(frame, &mut app, &mut mouse))
+            .unwrap();
+        assert!(
+            mouse
+                .regions
+                .contains(&(Rect::new(1, 2, 38, 8), Hit::Editor(0)))
+        );
     }
 }

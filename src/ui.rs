@@ -1,5 +1,6 @@
 use crate::{
-    App, Mode,
+    App, Browser, Mode,
+    create::TEMPLATES,
     menu::{Action, MENUS},
     mouse::{Hit, Mouse},
 };
@@ -24,7 +25,10 @@ pub const HELP: &str = "F10 or Esc    Menu bar. Use arrows and Enter, or type
               the red letters. Esc cancels a dialog.
 Esc then key  Same as Alt+key in the editor
 Esc H I       Inspect what your terminal sends
-Mouse         Click commands, drag text, wheel to scroll
+Esc F P       New project       Esc P O  Open project
+Esc P R       Recent projects   Esc P M  Manifest
+Esc W T/A     Tile / Cascade    Esc W S  Size/Move
+Drag title to move, lower-right corner to resize.
 F2   Save     F3   Open     F5   Zoom     F6   Next
 Alt+1..9      Switch window     Alt+F5  User screen
 Alt+F3        Close window      Alt+X / Ctrl+Q  Exit
@@ -128,6 +132,7 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
     }
     f.render_widget(Paragraph::new(Line::from(top)).style(bar()), row(area, 0));
     let mh = if app.zoom { 0 } else { 5 };
+    app.area = Rect::new(0, 1, area.width, area.height - 7);
     let editor = Rect::new(0, 1, area.width, area.height - 2 - mh);
     let footer = row(area, area.height - 1);
     let mut status = Line::default();
@@ -148,52 +153,7 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
             ],
         );
     }
-    if let Some(w) = app.windows.get_mut(app.active) {
-        let path = w.path.strip_prefix(&app.project.root).unwrap_or(&w.path);
-        let dirty = if w.dirty { " *" } else { "" };
-        let pos = w.text.cursor();
-        let frame = Block::bordered()
-            .border_type(BorderType::Double)
-            .style(colors(CYAN, BLUE))
-            .title(" [■] ".fg(WHITE))
-            .title(
-                Line::from(format!(" {}{dirty} ", path.display()))
-                    .fg(WHITE)
-                    .centered(),
-            )
-            .title(
-                Line::from(format!(" {} [↕] ", app.active + 1))
-                    .fg(WHITE)
-                    .right_aligned(),
-            )
-            .title_bottom(format!(" {}:{} ", pos.0 + 1, pos.1 + 1));
-        let inner = frame.inner(editor);
-        if editing {
-            mouse.register(inner, Hit::Editor);
-            mouse.register(Rect::new(2, editor.y, 3, 1), Hit::Command(Action::Close));
-            mouse.register(
-                Rect::new(editor.right() - 5, editor.y, 3, 1),
-                Hit::Command(Action::Zoom),
-            );
-        }
-        f.render_widget(frame, editor);
-        w.text.set_style(colors(GOLD, BLUE));
-        w.text.set_cursor_line_style(Style::new());
-        w.text.set_cursor_style(colors(BLUE, WHITE));
-        w.text.set_selection_style(colors(BLACK, TEAL));
-        w.text.set_search_style(colors(BLACK, GOLD));
-        f.render_widget(&w.text, inner);
-        if path.extension().is_some_and(|s| s == "rs") {
-            highlight(f, inner);
-        }
-    } else {
-        f.render_widget(
-            Paragraph::new("F3  Open a file    •    F10  Menu")
-                .centered()
-                .style(colors(CYAN, BLUE)),
-            editor,
-        );
-    }
+    draw_windows(f, app, mouse, editor);
 
     if !app.zoom {
         let messages = Rect::new(0, editor.bottom(), area.width, mh);
@@ -274,6 +234,83 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
     }
     match &app.mode {
         Mode::Edit | Mode::Screen => {}
+        Mode::Position(..) => {
+            status = buttons(
+                mouse,
+                footer,
+                &[
+                    (" Enter", " OK  ", Hit::Key(KeyCode::Enter)),
+                    (" Esc", " Cancel  ", Hit::Key(KeyCode::Esc)),
+                    (" Arrows", " Move   ", Hit::Panel),
+                    (" Shift+Arrows", " Resize", Hit::Panel),
+                ],
+            );
+        }
+        Mode::Create(setup) => {
+            let inner = panel(f, mouse, centered(area, 64, 10), "New project");
+            for (i, t) in TEMPLATES.iter().enumerate() {
+                let selected = setup.template == i;
+                let line = if selected {
+                    format!(" (•) {}", t.label())
+                } else {
+                    format!(" ( ) {}", t.label())
+                };
+                let r = row(inner, inner.y + i as u16);
+                mouse.register(r, Hit::Template(i));
+                f.render_widget(
+                    Paragraph::new(line).style(if selected { colors(WHITE, BLUE) } else { bar() }),
+                    r,
+                );
+            }
+            if let Some(msg) = &setup.error {
+                f.render_widget(
+                    Paragraph::new(msg.as_str()).style(colors(RED, SILVER)),
+                    row(inner, inner.y + 3),
+                );
+            }
+            let dir = row(inner, inner.y + 4);
+            mouse.register(dir, Hit::Key(KeyCode::F(3)));
+            let mut parent = dir;
+            parent.x += 11;
+            parent.width -= 11;
+            let location = setup.directory.display().to_string();
+            let offset = Line::from(location.as_str())
+                .width()
+                .saturating_sub(parent.width as usize);
+            f.render_widget(Paragraph::new("[ Folder ]").style(colors(BLACK, TEAL)), dir);
+            f.render_widget(
+                Paragraph::new(location)
+                    .scroll((0, offset as u16))
+                    .style(bar()),
+                parent,
+            );
+            f.render_widget(
+                Paragraph::new("Project name or path").style(bar()),
+                row(inner, inner.y + 5),
+            );
+            let input = Line::from(vec![setup.name.as_str().into(), " ".bg(WHITE)]);
+            let scroll = input.width().saturating_sub(inner.width as usize);
+            f.render_widget(
+                Paragraph::new(input)
+                    .scroll((0, scroll as u16))
+                    .style(colors(GOLD, BLUE)),
+                row(inner, inner.y + 6),
+            );
+            let controls = buttons(
+                mouse,
+                row(inner, inner.y + 7),
+                &[
+                    ("Enter", " Create", Hit::Key(KeyCode::Enter)),
+                    (" F3", " Folder ", Hit::Key(KeyCode::F(3))),
+                    (" Esc", " Cancel", Hit::Key(KeyCode::Esc)),
+                ],
+            );
+            f.render_widget(
+                Paragraph::new(controls).style(bar()),
+                row(inner, inner.y + 7),
+            );
+            status = " ↑ ↓  Template    Enter  Create".into();
+        }
         Mode::Inspect(last) => {
             let r = panel(f, mouse, centered(area, 62, 8), "Inspect key");
             let result = match last {
@@ -343,11 +380,23 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
             choices(f, mouse, "Primary target", names, *i);
             status = list_controls(mouse, footer);
         }
-        Mode::Browse(paths, i) => {
-            let dir = paths[0].parent().unwrap();
+        Mode::Recent(roots, i) => {
+            let names = roots.iter().map(|p| p.display().to_string()).collect();
+            choices(f, mouse, "Recent projects", names, *i);
+            status = list_controls(mouse, footer);
+        }
+        Mode::Browse(paths, i, purpose) => {
+            let (title, dir) = match purpose {
+                Browser::Folder(_) => ("Folder", paths[0].as_path()),
+                Browser::File => ("Open", paths[0].parent().unwrap()),
+                Browser::Project => ("Open Cargo.toml", paths[0].parent().unwrap()),
+            };
             let names = paths
                 .iter()
                 .map(|p| {
+                    if matches!(purpose, Browser::Folder(_)) && p == dir {
+                        return "[ Use this folder ]".into();
+                    }
                     if p.ends_with("..") {
                         return "../".into();
                     }
@@ -359,7 +408,13 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                     }
                 })
                 .collect();
-            choices(f, mouse, &format!("Open  •  {}", dir.display()), names, *i);
+            choices(
+                f,
+                mouse,
+                &format!("{title}  •  {}", dir.display()),
+                names,
+                *i,
+            );
             status = list_controls(mouse, footer);
         }
         Mode::Info(title, msg, scroll) => {
@@ -408,8 +463,10 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
                 ],
             );
         }
-        Mode::Confirm(action) => {
-            let title = if *action == Action::Quit {
+        Mode::Confirm(_) | Mode::Switch(..) => {
+            let title = if matches!(app.mode, Mode::Switch(..)) {
+                "Save all before switching?"
+            } else if matches!(app.mode, Mode::Confirm(Action::Quit)) {
                 "Save all changes before exiting?"
             } else {
                 "Save changes before closing?"
@@ -435,6 +492,111 @@ pub fn draw(f: &mut Frame, app: &mut App, mouse: &mut Mouse) {
         Paragraph::new(status).style(bar()),
         row(area, area.height - 1),
     );
+}
+
+fn draw_windows(f: &mut Frame, app: &mut App, mouse: &mut Mouse, desktop: Rect) {
+    let editing = matches!(app.mode, Mode::Edit);
+    let pattern = "░".repeat(desktop.width as usize);
+    f.render_widget(
+        Paragraph::new(vec![Line::from(pattern); desktop.height as usize])
+            .style(colors(BLUE, TEAL)),
+        desktop,
+    );
+    if app.windows.is_empty() {
+        let mid = desktop.y + desktop.height / 2;
+        for (dy, text, action) in [
+            (0, " File > New project... ", Action::NewProject),
+            (1, " Project > Open project... ", Action::OpenProject),
+            (2, " F3  Open file ", Action::Open),
+        ] {
+            let w = text.len() as u16;
+            let r = Rect::new((desktop.width - w) / 2, mid - 1 + dy, w, 1);
+            if editing {
+                mouse.register(r, Hit::Command(action));
+            }
+            f.render_widget(Paragraph::new(text).style(bar()), r);
+        }
+        return;
+    }
+    let mut order: Vec<_> = (0..app.windows.len()).collect();
+    order.sort_by_key(|&i| app.windows[i].layer);
+    for i in order {
+        let active = i == app.active;
+        if app.zoom && !active {
+            continue;
+        }
+        let r = match app.mode {
+            _ if app.zoom => desktop,
+            Mode::Position(rect, _) if active => crate::desktop::adjust(rect, desktop, false, 0, 0),
+            _ => app.window_rect(i),
+        };
+        let w = &mut app.windows[i];
+        let path = w.path.strip_prefix(&app.project.root).unwrap_or(&w.path);
+        let dirty = if w.dirty { " *" } else { "" };
+        let pos = w.text.cursor();
+        let mut frame = Block::bordered()
+            .style(colors(if active { CYAN } else { SILVER }, BLUE))
+            .title_bottom(format!(" {}:{} ", pos.0 + 1, pos.1 + 1));
+        if active {
+            frame = frame
+                .border_type(BorderType::Double)
+                .title(" [■] ".fg(WHITE))
+                .title(
+                    Line::from(format!(" {} [↕] ", i + 1))
+                        .fg(WHITE)
+                        .right_aligned(),
+                );
+            if !app.zoom {
+                frame = frame.title_bottom(Line::from(" ◢").right_aligned());
+            }
+        } else {
+            frame = frame.title(Line::from(format!(" {} ", i + 1)).right_aligned());
+        }
+        let inner = frame.inner(r);
+        f.render_widget(Clear, r);
+        f.render_widget(frame, r);
+        // Leave the controls visible even for long paths and narrow tiles.
+        let title = Rect::new(r.x + 6, r.y, r.width - 14, 1);
+        let label = format!(" {}{dirty} ", path.display());
+        let caption = Line::from(label).fg(if active { WHITE } else { SILVER });
+        let overflow = caption.width().saturating_sub(title.width as usize);
+        if overflow > 0 {
+            f.render_widget(Paragraph::new(caption).scroll((0, overflow as u16)), title);
+        } else {
+            f.render_widget(caption.centered(), title);
+        }
+        if editing {
+            mouse.register(r, Hit::Command(Action::Window(i)));
+            mouse.register(inner, Hit::Editor(i));
+            if !app.zoom {
+                mouse.register(row(r, r.y), Hit::Frame(i, false));
+                mouse.register(
+                    Rect::new(r.right() - 2, r.bottom() - 1, 2, 1),
+                    Hit::Frame(i, true),
+                );
+            }
+            if active {
+                mouse.register(Rect::new(r.x + 2, r.y, 3, 1), Hit::Command(Action::Close));
+                mouse.register(
+                    Rect::new(r.right() - 5, r.y, 3, 1),
+                    Hit::Command(Action::Zoom),
+                );
+            }
+        }
+        w.text.set_style(colors(GOLD, BLUE));
+        w.text.set_cursor_line_style(Style::new());
+        w.text.set_cursor_style(if active {
+            colors(BLUE, WHITE)
+        } else {
+            colors(GOLD, BLUE)
+        });
+        w.text.set_selection_style(colors(BLACK, TEAL));
+        w.text.set_search_style(colors(BLACK, GOLD));
+        f.render_widget(&w.text, inner);
+        if path.extension().is_some_and(|s| s == "rs") {
+            highlight(f, inner);
+        }
+    }
 }
 
 fn list_controls(mouse: &mut Mouse, footer: Rect) -> Line<'static> {
@@ -473,8 +635,13 @@ fn choices(f: &mut Frame, mouse: &mut Mouse, title: &str, names: Vec<String>, i:
         } else {
             bar()
         };
+        let offset = Line::from(name.as_str())
+            .width()
+            .saturating_sub(inner.width as usize);
         f.render_widget(
-            Paragraph::new(name.as_str()).style(style),
+            Paragraph::new(name.as_str())
+                .scroll((0, offset as u16))
+                .style(style),
             row(inner, inner.y + y as u16),
         );
     }

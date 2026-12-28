@@ -22,6 +22,14 @@ cargo run -- bgi/examples/scope.rs
 
 **Check, Make, Run, and Test save all modified windows first.** Use trusted projects. For a terminal-only example, launch `cargo run -- examples/hello.rs`. To run the graphics demo directly, use `cargo run -p bgi --example scope`.
 
+## Create a project inside Turbo Rust
+
+1. Choose **File → New project** (**Esc F P**). Select **Console application**, **BGI graphics application**, or **Rust library** with the arrows or mouse.
+2. Use **F3** to choose a parent folder. Select **[ Use this folder ]**, type a new project name and press **Enter**. You can also type a path such as `~/projects/scope` if the parent exists.
+3. Press **Esc R R** to run the console greeting or see a yellow circle in a blue graphics window. For a library, press **Esc R T** to run its tests.
+
+A bare name creates a subdirectory of the current workspace. Each template uses `cargo new` with Rust 2024 and creates an independent workspace without changing a parent manifest or initializing Git. Existing destinations are refused. The graphics template copies the local BGI crate and its licenses into `vendor/bgi` when available. If the build's source checkout is unavailable, it uses a pinned GitHub revision. The first build may need network access.
+
 ## Open your own project
 
 ```sh
@@ -33,7 +41,17 @@ The argument can be a directory or an existing UTF-8 file. With no argument, Tur
 
 An explicit binary, library or example entry file selects that target. Otherwise the IDE looks for the nearest package's default binary, sole binary, or library. **Project → Target** lists workspace targets and opens the selected entry file. The chosen target stays selected while you edit modules. **Project → Manifest** opens the workspace manifest. Save any manifest changes before reopening the target list to refresh it.
 
-**File → New** takes a file path relative to the workspace root or an absolute path. Its parent directory must exist. The file is created on save. With **F3**, use the arrows and Enter to visit directories and open files. Browsing leaves Cargo's working directory at the workspace root. Start another session to switch workspaces.
+**File → New** takes a file path relative to the workspace root or an absolute path. Its parent directory must exist. The file is created on save. With **F3**, use the arrows and Enter to visit directories and open files. Browsing leaves Cargo's working directory at the workspace root. To switch workspaces, choose **Project → Open project** (**Esc P O**) and open its `Cargo.toml`, or pick one of the last ten other workspaces from **Project → Recent projects** (**Esc P R**). If any window has edits, choose Save, Discard or Cancel.
+
+## Arrange your desktop
+
+Open a second file with **Project → Manifest** (**Esc P M**). Try **Esc W T** to tile both editors or **Esc W A** to cascade them. Click a visible window to bring it forward. Drag its title to move it or its lower-right corner to resize it. A full-width window needs to be shrunk before it can move sideways.
+
+For keyboard control, use **Esc W S**, move with arrows and resize with Shift+arrows. Enter accepts the layout and Esc cancels. **F5** zooms the active editor over the Messages panel and restores it on the next press.
+
+When you exit or switch projects, Turbo Rust saves the window paths, stacking order, layout, cursor positions, Cargo target and build profile. Reopening the directory restores that desktop. An explicit file argument brings that file forward and uses the usual target selection rules. Files are read from disk and missing files are skipped. Unsaved text and undo history are never stored in the desktop.
+
+Desktop files live in `~/.local/state/turbo-rust/` or `$XDG_STATE_HOME/turbo-rust/` if configured. They include absolute paths. Deleting a workspace's JSON file resets its desktop and removes it from recent projects.
 
 ## Mouse and trackpad
 
@@ -61,6 +79,10 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 |---|---|---|
 | Keyboard help | F1 | Esc H K |
 | Save / open | F2 / F3 or Ctrl+S / Ctrl+O | Esc F S / Esc F O |
+| New project / open project | | Esc F P / Esc P O |
+| Recent projects / manifest | | Esc P R / Esc P M |
+| Tile / cascade | Shift+F5 / menu | Esc W T / Esc W A |
+| Size/Move | Ctrl+F5 | Esc W S |
 | Find / repeat | Ctrl+F / Ctrl+L | Esc S F / Esc S A |
 | Zoom / next window | F5 / F6 | Esc W Z / Esc W N |
 | Close window | Alt+F3 | Esc W C |
@@ -72,7 +94,7 @@ For physical Alt shortcuts, open [iTerm2 Settings → Profiles → Keys](https:/
 | User screen | Alt+F5 | Esc W U |
 | Exit | Alt+X or Ctrl+Q | Esc F X |
 
-Use **Alt+1** through **Alt+9** to select an editor by number. Shift+arrows select text. Ctrl+X/C/V use the IDE clipboard, as do Shift+Del, Ctrl+Ins and Shift+Ins. Use the terminal's paste command for text copied from another app. Ctrl+Z/Y undo and redo. **Options → Release** toggles Cargo's release profile for this session.
+Use **Alt+1** through **Alt+9** to select an editor by number. Shift+arrows select text. Ctrl+X/C/V use the IDE clipboard, as do Shift+Del, Ctrl+Ins and Shift+Ins. Use the terminal's paste command for text copied from another app. Ctrl+Z/Y undo and redo. **Options → Release** toggles Cargo's release profile for the current workspace.
 
 Check and Make run in the background. While editing, a failed build jumps to the first error with a source location. The log and positions describe the last build, so rebuild after editing. Run and Test use the terminal directly, including stdin. Their diagnostics stay on the user screen.
 
@@ -108,7 +130,7 @@ For a drawing example, open `cargo run -- bgi/examples/sketch.rs` and click **Ru
 
 ## Scope
 
-This first pass shows one editor at a time. It has simple line-based Rust coloring, keyboard and mouse controls, and an in-memory session. There is no debugger, language server, desktop restoration, or standalone-file compilation. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
+The editor uses simple line-based Rust coloring. There is no debugger, language server or standalone-file compilation. When the terminal is too small to tile every editor, windows overlap and F6 still cycles through them. The graphics subset uses a native window, five fill styles and one bitmap font. It does not emulate DOS drivers, font files or every BGI operation.
 
 Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` to check the code. The graphics tests run without a display.
 

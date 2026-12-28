@@ -3,6 +3,9 @@ use ratatui::crossterm::event::{KeyCode, KeyCode::*, KeyEvent, KeyModifiers as M
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     New,
+    NewProject,
+    OpenProject,
+    RecentProjects,
     Open,
     Save,
     Quit,
@@ -24,6 +27,9 @@ pub enum Action {
     Release,
     UserScreen,
     Zoom,
+    Tile,
+    Cascade,
+    MoveSize,
     Next,
     Close,
     Log,
@@ -41,6 +47,12 @@ pub const MENUS: &[(&str, &[Item])] = &[
         &[
             (New, "New...", "", "Create a named file in this workspace"),
             (Open, "Open...", "F3", "Browse files and directories"),
+            (
+                NewProject,
+                "New &project...",
+                "",
+                "Create a console program, BGI app or library",
+            ),
             (Save, "Save", "F2", "Write the active window to disk"),
             (Quit, "E&xit", "Alt+X", "Leave Turbo Rust"),
         ],
@@ -116,6 +128,18 @@ pub const MENUS: &[(&str, &[Item])] = &[
     (
         "Project",
         &[
+            (
+                OpenProject,
+                "Open project...",
+                "",
+                "Switch workspace by opening its Cargo.toml",
+            ),
+            (
+                RecentProjects,
+                "Recent projects...",
+                "",
+                "Reopen a saved desktop",
+            ),
             (Targets, "Target...", "", "Choose the primary Cargo target"),
             (Manifest, "Manifest", "", "Open the workspace Cargo.toml"),
         ],
@@ -133,7 +157,20 @@ pub const MENUS: &[(&str, &[Item])] = &[
                 "Alt+F5",
                 "Switch back to the terminal output",
             ),
-            (Zoom, "Zoom", "F5", "Hide or show Messages"),
+            (Zoom, "Zoom", "F5", "Maximize or restore the active window"),
+            (
+                MoveSize,
+                "Size/Move",
+                "Ctrl+F5",
+                "Arrows move, Shift+arrows resize, Enter accepts",
+            ),
+            (Tile, "Tile", "Shift+F5", "Arrange windows side by side"),
+            (
+                Cascade,
+                "C&ascade",
+                "",
+                "Stack windows with their titles visible",
+            ),
             (Next, "Next", "F6", "Activate the next editor window"),
             (Close, "Close", "Alt+F3", "Close the active editor"),
             (Log, "Messages...", "", "Read the last Check or Make output"),
@@ -191,6 +228,8 @@ fn binding(code: KeyCode, modifiers: Mod) -> Option<Action> {
         (F(2), Mod::NONE) | (Char('s'), Mod::CONTROL) => Save,
         (F(3), Mod::ALT) => Close,
         (F(3), Mod::NONE) | (Char('o'), Mod::CONTROL) => Open,
+        (F(5), Mod::CONTROL) => MoveSize,
+        (F(5), Mod::SHIFT) => Tile,
         (F(5), Mod::ALT) => UserScreen,
         (F(5), Mod::NONE) => Zoom,
         (F(6), Mod::NONE) => Next,

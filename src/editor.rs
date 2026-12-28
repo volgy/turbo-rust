@@ -11,6 +11,8 @@ pub struct Editor {
     pub path: PathBuf,
     pub text: TextArea<'static>,
     pub dirty: bool,
+    pub bounds: Option<ratatui::layout::Rect>,
+    pub layer: usize,
     saved: Option<String>,
     newline: &'static str,
 }
@@ -44,6 +46,8 @@ impl Editor {
             path,
             text,
             dirty: saved.is_none(),
+            bounds: None,
+            layer: 0,
             saved,
             newline,
         }

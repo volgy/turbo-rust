@@ -8,7 +8,7 @@ The reference here is **Turbo C++ 3.0 for DOS with the Alternate command set**. 
 
 Borland arranged a system menu and File, Edit, Search, Run, Compile, Debug, Project, Options, Window and Help across the top. The bottom row described the current command or offered shortcuts. The middle held numbered windows. The active one had a double border. F10 selected the bar, Alt plus a highlighted letter opened a menu, and a second highlighted letter picked a command. Ellipses indicated a dialog. Mouse users could also click menus and status hints. [Turbo C++ menu overview](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=55) and [Turbo Pascal 7.0 User’s Guide, chapter 3](https://www.bitsavers.org/pdf/borland/turbo_pascal/Turbo_Pascal_Version_7.0_Users_Guide_1992.pdf#page=31)
 
-Turbo Rust keeps the context hints, numbered editors, modal dialogs and menu order. F5 gives the editor the space occupied by Messages. There is no overlap or tiling yet. The system glyph activates the menu bar. Mouse commands use the same actions as the keyboard, with clickable regions recorded during each redraw. F4 (run to cursor), F7 (trace into), F8 (step over), Ctrl+F8 (breakpoint) and the Debug menu are reserved for a real debugger. Reassigning them to unrelated tasks would undermine the familiar keyboard layout. [Original debugging keys](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=46)
+Turbo Rust keeps the context hints, numbered editors, modal dialogs and menu order. Window numbers stay stable as focus changes. The front editor has a double border. Tile and Cascade adapt to the terminal size, while moving a window by hand fixes its position in character cells. F5 temporarily zooms the editor over Messages. The system glyph activates the menu bar. Mouse commands use the same actions as the keyboard, with clickable regions recorded during each redraw. F4 (run to cursor), F7 (trace into), F8 (step over), Ctrl+F8 (breakpoint) and the Debug menu are reserved for a real debugger. Reassigning them to unrelated tasks would undermine the familiar keyboard layout. [Original debugging keys](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_3.0_Users_Guide_1992.pdf#page=46)
 
 ## Files, directories and Make
 
@@ -17,7 +17,7 @@ Turbo C++ could start with a single source file or a project. A lone `.PRJ` in t
 | DOS responsibility | Rust decision |
 |---|---|
 | Binary `.PRJ` held the build inputs, paths, tool options and dependency cache. The Project menu added or removed items. | Cargo owns packages, targets, flags and dependencies. Ask [Cargo metadata](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html) for entry points. Rust module declarations determine which other sources participate. |
-| `.DSK` remembered layout, file positions, histories, watches and breakpoints. | Keep this private to the editor. A future session file can live under user state keyed by workspace path. |
+| `.DSK` remembered layout, file positions, histories, watches and breakpoints. | Keep [desktop files](src/desktop.rs) under user state, keyed by workspace path. Restore the selected Cargo target, build profile, editor paths, layout and cursors. Reload text from disk. |
 | `TCCONFIG.TC` carried global editor settings, key bindings and preferences. | Start with one familiar keyboard layout. Add user settings only where terminal differences warrant them. |
 | Turbo Pascal's primary file let Make and Build operate on the main program while a unit was active. | Pin one package and target until the user changes it. This is especially useful when several executables share a library. |
 
@@ -31,6 +31,8 @@ The Pascal model is the better fit here. Its [primary file](https://www.bitsaver
 | Ctrl+F9 ran the program. Alt+F5 showed its output. | [Cargo run](https://doc.rust-lang.org/cargo/commands/cargo-run.html) gets the terminal. User Screen leaves the alternate screen to show terminal history. Run → Test invokes package tests. |
 | Alt+F7 and Alt+F8 navigated compiler messages. | Read [Cargo JSON messages](https://doc.rust-lang.org/cargo/reference/external-tools.html) and use rustc's primary source span. Keep the rendered explanation in the log. |
 
+**File → New project** creates a [Cargo project](src/create.rs) in a temporary workspace. This keeps Cargo from registering a new project in an unrelated parent workspace. The result has its own `[workspace]` and can move independently. The graphics template supplies a small example with a BGI dependency. **Project → Open project** and **Recent projects** switch workspaces after resolving unsaved edits.
+
 The prototype uses Ratatui and a text area widget. It calls the installed Cargo executable with arguments, and it never writes a duplicate project description. [Project discovery and diagnostics](src/project.rs) are independent of [screen rendering](src/ui.rs).
 
 ## The bundled libraries
@@ -39,4 +41,4 @@ Borland offered several useful layers. Turbo Pascal's **Crt** covered console ro
 
 BGI's appeal was how little you needed to know before drawing. The [original library examples](https://bitsavers.org/pdf/borland/turbo_c/Turbo_C%2B%2B_Library_Reference_1990.pdf#page=41) initialize graphics, set drawing state, draw shapes, wait for a key and close. The Rust crate preserves that sequence and familiar spellings. The implementation uses embedded-graphics primitives and a minifb window. No Borland binaries or fonts are needed.
 
-The main adaptations are an owned graphics context, typed colors, `Result` for window errors, and explicit frame presentation. The background setting takes effect on clearing. `bar` uses the fill without drawing an outline. Patterns approximate the old styles. The most useful future additions would be context help for the word under the cursor, session restoration and a debugger that earns the reserved keys.
+The main adaptations are an owned graphics context, typed colors, `Result` for window errors, and explicit frame presentation. The background setting takes effect on clearing. `bar` uses the fill without drawing an outline. Patterns approximate the old styles. The most useful future additions would be context help for the word under the cursor and a debugger that earns the reserved keys.
