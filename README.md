@@ -8,6 +8,8 @@ Turbo Rust is a terminal IDE for Rust inspired by the DOS versions of Turbo C++ 
 
 Two standalone Rust crates bring back [BGI graphics](bgi/src/lib.rs) and [Crt text mode](crt/src/lib.rs). The [design notes](DESIGN.md) trace the menus, shortcuts and project model back to the original Borland manuals.
 
+**Try the recording.** Open [the RPM calculator](examples/boost.rs) with `cargo run -- examples/boost.rs`. Click the left border beside `let speed = boost(rpm);`, then press **Esc D R** to debug. At the breakpoint, press **F7** and then **F8**. Choose **Esc D A**, type `rpm * gain` and press Enter. The watch should read `6400`. Press **Esc D K**, select `main` and press Enter to inspect the caller. **Esc D E** stops the session. See [debugger setup](#step-through-a-program) for LLDB requirements.
+
 ## Take a first lap
 
 From this repository with Rust and Cargo installed, open the graphical example in the IDE.
